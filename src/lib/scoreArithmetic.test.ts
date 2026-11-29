@@ -46,10 +46,18 @@ describe("a muscle with only incidental exposure is capped", () => {
     expect(s.effective!).toBeGreaterThan(SECONDARY_ONLY_CAP);
   });
 
-  it("the first direct lift keeps at most that capped score (no 31 appearing from helper exposure)", () => {
-    const s = run([...helpers(), entry("s1", 2, "DB Shrugs", 12, 25)]).statsByGroup.traps;
-    expect(s.scoringBasis).toBe("load");
-    expect(s.peakRaw!).toBeLessThanOrEqual(SECONDARY_ONLY_CAP + 1e-9);
+  it("incidental-only exposure always reads Needs Work (the cap is just under the Developing boundary)", () => {
+    expect(SECONDARY_ONLY_CAP).toBeLessThan(20);
+    const s = run(helpers()).statsByGroup.traps;
+    expect(tierForScore(s.effective!).label).toBe("Needs Work");
+  });
+
+  it("the first direct lift does not inherit the capped incidental score: Traps recomputes from its own terms", () => {
+    const withShrugs = run([...helpers(), entry("s1", 2, "DB Shrugs", 12, 25)]).statsByGroup.traps;
+    expect(withShrugs.scoringBasis).toBe("load");
+    expect(withShrugs.arithmetic!.basisFloor).toBeNull();
+    expect(withShrugs.effective!).toBeCloseTo(withShrugs.arithmetic!.rawSum, 9); // the displayed score is its own arithmetic, ~8
+    expect(withShrugs.effective!).toBeLessThan(SECONDARY_ONLY_CAP - 5);
   });
 });
 
@@ -71,10 +79,10 @@ describe("the export prints the arithmetic behind every score", () => {
     const lines = exportText(entries).split("\n");
     const line = lines.slice(lines.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = primary"))!;
     expect(line).toMatch(/primary [\d.]+ \(DB Shrugs\) \+ secondary [\d.]+ \(best Trap Bar Deadlift [\d.]+, capped at [\d.]+\) \+ consistency [\d.]+ \([\d.]+ weighted days, max 10.0\) = [\d.]+/);
-    expect(line).toContain("basis-change floor keeps the earlier score 20.0"); // the capped incidental score before the first shrug session
+    expect(line).not.toContain("basis-change floor"); // the capped incidental score is not carried into the first shrug session
     const before = exportText(helpers()).split("\n");
     const incidental = before.slice(before.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = primary"))!;
-    expect(incidental).toContain("incidental exposure only, capped at 20.0");
+    expect(incidental).toContain("incidental exposure only, capped at 19.9");
     expect(line).toMatch(/→ raw [\d.]+ → soft cap → peak [\d.]+ → decay ×[\d.]+ → [\d.]+/);
   });
 });

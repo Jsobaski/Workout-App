@@ -5,7 +5,7 @@ import { workout } from "./dbTestHelper";
 import { shiftDateKey } from "./date";
 import { computeMuscleEngine, tierForScore } from "./muscleEngine";
 import { compareSnapshots, explainDelta } from "./muscleComparison";
-import { PROVISIONAL_MIN_SESSIONS } from "./muscleScoreConfig";
+import { PROVISIONAL_MIN_SESSIONS, SECONDARY_ONLY_CAP } from "./muscleScoreConfig";
 
 const TODAY = "2026-10-21";
 const at = (id: string, ago: number, name: string, reps: number, weight: number) => workout(id, shiftDateKey(TODAY, -ago), name, reps, weight);
@@ -91,19 +91,24 @@ describe("comparison reason for a basis change", () => {
   });
 });
 
-describe("the floor protects every muscle with the same pattern (incidental source, then a direct isolation lift)", () => {
-  const cases: [string, ReturnType<typeof at>[], ReturnType<typeof at>, "calves" | "traps" | "abs" | "triceps"][] = [
+describe("incidental-only scores are never preserved by the floor (incidental source, then a direct isolation lift)", () => {
+  // Helper work alone is capped under the Developing boundary and was never a measurement of the muscle, so when the
+  // first direct lift arrives the muscle is simply scored from what it now has.
+  const cases: [string, ReturnType<typeof at>[], ReturnType<typeof at>, "calves" | "traps" | "triceps"][] = [
     ["calves", [at("a", 12, "Standing Leg Curl", 10, 60), at("b", 5, "Standing Leg Curl", 10, 70)], at("n", 0, "Calf Raise", 15, 40), "calves"],
     ["traps", [at("a", 12, "Trap Bar Deadlift", 5, 225), at("b", 5, "Trap Bar Deadlift", 5, 245)], at("n", 0, "Shrugs", 12, 40), "traps"],
     ["triceps", [at("a", 12, "Pullover", 10, 40), at("b", 5, "Pullover", 10, 45)], at("n", 0, "Tricep Kickback", 12, 5), "triceps"],
   ];
   for (const [label, history, firstDirect, group] of cases) {
-    it(`${label}: a first low direct lift never lowers the score`, () => {
+    it(`${label}: the earlier incidental score is not kept; the score is the sum of its own terms`, () => {
       for (const bw of [150, 205]) {
         const before = computeMuscleEngine(history, bw, TODAY).statsByGroup[group];
         const after = computeMuscleEngine([...history, firstDirect], bw, TODAY).statsByGroup[group];
-        if (before.scoringBasis === "load") continue; // already direct-scored: not a basis change
-        expect(after.effective!, `${label} @${bw}`).toBeGreaterThanOrEqual(before.effective! - 1e-9);
+        expect(before.arithmetic!.incidentalOnly, `${label} @${bw}`).toBe(true);
+        expect(before.effective!).toBeLessThanOrEqual(SECONDARY_ONLY_CAP + 1e-9);
+        expect(after.scoringBasis).toBe("load");
+        expect(after.arithmetic!.basisFloor, `${label} @${bw}`).toBeNull();
+        expect(after.peakRaw!, `${label} @${bw}`).toBeCloseTo(after.arithmetic!.rawSum, 9);
       }
     });
   }

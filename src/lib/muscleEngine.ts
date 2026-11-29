@@ -464,7 +464,7 @@ export function computeMuscleEngine(
     let peakRaw = incidentalOnly ? Math.min(rawSum, SECONDARY_ONLY_CAP) : rawSum;
     let peak = softCapScore(peakRaw);
 
-    // Basis change: a muscle that was scored from incidental credit / consistency (no direct lift) and now
+    // Basis change: a muscle that was scored from consistency of its own primary work (no loadable lift yet) and now
     // has its first direct lift keeps at least the score it already had, so doing the right exercise can't
     // lower it. Once the direct lift's score exceeds the earlier one, the direct score simply takes over.
     let floorPeak: number | null = null;
@@ -472,7 +472,15 @@ export function computeMuscleEngine(
     let floorRaw = 0;
     if (options.basisFloor !== false && hasLoadablePrimary && firstDirectDate != null) {
       const earlier = priorSnapshot(firstDirectDate)[groupDef.id];
-      if (earlier.hasAnyData && earlier.scoringBasis !== "load" && earlier.peak != null && earlier.effective != null) {
+      // Never preserve a score that came from incidental-only exposure (helper work, capped at SECONDARY_ONLY_CAP): that
+      // number was never a measurement of this muscle, so the direct lift's own score replaces it.
+      if (
+        earlier.hasAnyData &&
+        earlier.scoringBasis !== "load" &&
+        !earlier.arithmetic?.incidentalOnly &&
+        earlier.peak != null &&
+        earlier.effective != null
+      ) {
         floorPeak = earlier.peak;
         floorEffective = earlier.effective;
         peak = Math.max(peak, earlier.peak);
