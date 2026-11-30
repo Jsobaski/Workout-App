@@ -5,7 +5,10 @@ import { EXERCISE_MUSCLE_MAP, LOAD_BASIS_LABELS, LoadBasis, MOVEMENT_PATTERNS, c
 import {
   ExerciseSettingOverride,
   ExerciseSettingsData,
+  autoMappedExercises,
+  noCreditKey,
   resolveConfigForKey,
+  resolveExerciseConfig,
 } from "@/lib/exerciseSettings";
 import { MultiplierProposal, describePairedWeek, displayNameForKey, proposeMultiplier } from "@/lib/multiplierHelper";
 import { parseLimit } from "@/lib/limits";
@@ -52,6 +55,21 @@ export default function ExerciseSettingsEditor({
     }
     return Array.from(seen).sort((a, b) => a.localeCompare(b));
   }, [entries]);
+
+  // Logged names the library doesn't know: mapped from keywords by default, or still unmapped.
+  const loggedNames = useMemo(() => Array.from(new Set(entries.map((e) => e.exerciseName.trim()).filter(Boolean))), [entries]);
+  const unlibraryNames = useMemo(() => loggedNames.filter((n) => !canonicalExerciseKey(n)), [loggedNames]);
+  const autoMapped = useMemo(() => autoMappedExercises(unlibraryNames, settings), [unlibraryNames, settings]);
+  const unmapped = useMemo(
+    () => unlibraryNames.filter((n) => !resolveExerciseConfig(n, settings)),
+    [unlibraryNames, settings]
+  );
+  const noCreditNames = settings.noMuscleCredit ?? [];
+  function setNoCredit(nameOrKey: string, on: boolean) {
+    const k = noCreditKey(nameOrKey);
+    const next = on ? Array.from(new Set([...noCreditNames, k])) : noCreditNames.filter((n) => n !== k);
+    onChange({ ...settings, noMuscleCredit: next.length > 0 ? next : undefined });
+  }
 
   const filtered = keys.filter((k) => k.includes(query.trim().toLowerCase()));
 
@@ -101,6 +119,43 @@ export default function ExerciseSettingsEditor({
         (default 1.0 for every exercise; nothing adjusts it automatically). Restricted exercises are never suggested,
         and a limit like 2x10 caps suggested sets and reps.
       </p>
+      {(autoMapped.length > 0 || unmapped.length > 0) && (
+        <div className="space-y-2 rounded-lg border border-neutral-800 bg-neutral-900/50 p-3 text-xs text-neutral-400">
+          <p className="font-medium text-neutral-300">Logged names that aren&apos;t in the exercise library</p>
+          {autoMapped.map((a) => (
+            <div key={a.name} className="flex items-start justify-between gap-2">
+              <span className="min-w-0">
+                <span className="text-neutral-200">{a.name}</span> → {a.muscles}. <span className="text-neutral-500">Mapped automatically: {a.reason}.</span>
+              </span>
+              <button type="button" onClick={() => setNoCredit(a.name, true)} className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-neutral-300">
+                No muscle credit
+              </button>
+            </div>
+          ))}
+          {unmapped.map((name) => (
+            <div key={name} className="flex items-start justify-between gap-2">
+              <span className="min-w-0">
+                <span className="text-neutral-200">{name}</span> <span className="text-neutral-500">— no muscle could be inferred; not scored yet.</span>
+              </span>
+              <button type="button" onClick={() => setNoCredit(name, true)} className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 text-neutral-300">
+                No muscle credit
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {unlibraryNames.filter((n) => noCreditNames.includes(noCreditKey(n))).length > 0 && (
+        <div className="space-y-1 text-xs text-neutral-400">
+          {unlibraryNames.filter((n) => noCreditNames.includes(noCreditKey(n))).map((n) => (
+            <div key={n} className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate">{n}: no muscle credit</span>
+              <button type="button" onClick={() => setNoCredit(n, false)} className="shrink-0 text-emerald-400">
+                Undo
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -327,6 +382,15 @@ export default function ExerciseSettingsEditor({
                       />
                     </label>
                   )}
+                  <label className="flex items-center gap-2 text-sm text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={noCreditNames.includes(key)}
+                      onChange={(e) => setNoCredit(key, e.target.checked)}
+                      className="h-4 w-4 rounded border-white/10 bg-neutral-900 accent-emerald-600"
+                    />
+                    No muscle credit (still logged and counted in volume, but scores no muscle)
+                  </label>
                   <label className="flex items-center gap-2 text-sm text-neutral-300">
                     <input
                       type="checkbox"

@@ -7,6 +7,7 @@ import { daysBetween } from "./muscleScoring";
 import { MuscleDelta, describeDeltaStatus } from "./muscleComparison";
 import {
   ExerciseSettingsData,
+  autoMappedExercises,
   hasAnyRestrictions,
   listLimitedExercises,
   listNeedsConfirmation,
@@ -167,7 +168,7 @@ export function formatMuscleSummaryText(opts: {
     }
     const parts = [`${tierForScore(s.effective).label} (${formatScore(s.effective)})`];
     if (s.provisional) parts.push(provisionalNote(s));
-    if (s.effectiveRaw != null) parts.push(`raw ${Math.round(s.effectiveRaw)}`);
+    if (s.effectiveRaw != null) parts.push(`raw ${formatScore(s.effectiveRaw)}`);
     const change = deltaByGroup[g.id].status === "paused" ? null : describeDeltaStatus(deltaByGroup[g.id]);
     if (change) parts.push(`${change}${deltaByGroup[g.id].delta != null ? ` vs ${TREND_WINDOW_DAYS}d ago` : ""}`);
     if (s.lastTrainedDateKey) {
@@ -188,6 +189,10 @@ export function formatMuscleSummaryText(opts: {
     if (arithmetic) lines.push(arithmetic);
   }
 
+  const autoMapped = autoMappedExercises(Array.from(new Set(entries.map((e) => e.exerciseName))), settings);
+  if (autoMapped.length > 0) {
+    lines.push("", `Mapped automatically from the exercise name (not in the library; consistency-only): ${autoMapped.map((a) => `${a.name} → ${a.muscles}`).join("; ")}`);
+  }
   if (result.needsMapping.length > 0) {
     lines.push("", `Not scored yet (unmapped exercises): ${result.needsMapping.join(", ")}`);
   }

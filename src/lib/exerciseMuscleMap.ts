@@ -136,6 +136,9 @@ export const EXERCISE_MUSCLE_MAP: Record<string, ExerciseMapping> = {
   // Abs and obliques have separate exercise sets (no cross-credit) so their
   // scores and deltas move independently.
   "pallof press": { muscles: primary("obliques"), scoring: volumeOnly, bodyweightFraction: 0 },
+  // Cable torso rotation: the stack weight as logged (one set is one set; no doubling for two sides). Consistency-only,
+  // like the Pallof press and woodchoppers: obliques primary, abs helping, no strength table.
+  "cable torso rotation": { muscles: [...primary("obliques"), ...secondary("abs")], scoring: volumeOnly, bodyweightFraction: 0, loadBasis: "stack", ...ROTATION },
   "cable woodchop": { muscles: primary("obliques"), scoring: volumeOnly, bodyweightFraction: 0, ...ROTATION },
   "standing cable woodchopper (high-to-low)": { muscles: [...primary("obliques"), ...secondary("lats")], scoring: volumeOnly, bodyweightFraction: 0, ...ROTATION },
   "standing cable woodchopper (low-to-high)": { muscles: [...primary("obliques"), ...secondary("traps")], scoring: volumeOnly, bodyweightFraction: 0, ...ROTATION },
@@ -149,6 +152,10 @@ export const EXERCISE_MUSCLE_MAP: Record<string, ExerciseMapping> = {
   // Static holds are timed, with no strength standard (like dead hang): they build consistency credit, not a tier.
   "farmer hold": { muscles: [...primary("forearms", "traps"), ...secondary("abs")], scoring: volumeOnly, bodyweightFraction: 0 },
   "single arm farmer hold": { muscles: [...primary("forearms", "traps"), ...secondary("obliques", "abs")], scoring: volumeOnly, bodyweightFraction: 0 },
+  // Tibialis anterior (the shin) is a different muscle from the gastrocnemius/soleus the model calls Calves, and the model has
+  // no shin region. So it is logged with an explicit "no muscle credit" (empty muscles): never in "Needs mapping", never
+  // credited to Calves, no bodyweight credit, and volume only from a weight the user actually enters.
+  "tibialis raise": { muscles: [], scoring: volumeOnly, bodyweightFraction: 0 },
   "calf raise": { muscles: primary("calves"), scoring: proxy("squat", 1.3) },
 
   // ---- Generic placeholder names ----
@@ -332,6 +339,12 @@ export const EXERCISE_ALIASES: Record<string, string> = {
   "one-arm farmer hold": "single arm farmer hold",
   "suitcase hold": "single arm farmer hold",
   "half-kneeling pallof press": "pallof press",
+  "torso rotation": "cable torso rotation",
+  "cable rotation": "cable torso rotation",
+  "cable twist": "cable torso rotation",
+  "tibialis raises": "tibialis raise",
+  "tib raise": "tibialis raise",
+  "tib raises": "tibialis raise",
   "wide-grip pulldown": "lat pulldown",
   "wide grip pulldown": "lat pulldown",
   "wide-grip lat pulldown": "lat pulldown",

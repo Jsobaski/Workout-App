@@ -12,6 +12,7 @@ import {
   canonicalExerciseKey,
   exerciseDisplayName,
 } from "./exerciseMuscleMap";
+import { inferMappingFromName } from "./exerciseInference";
 import { DEFAULT_BODYWEIGHT_FRACTION } from "./muscleScoreConfig";
 import { MUSCLE_GROUPS, MuscleGroupId } from "./muscleTaxonomy";
 import type { StandardsReference } from "./standards";
@@ -49,6 +50,11 @@ export interface ExerciseSettingsData {
   focusMuscles: MuscleGroupId[];
   /** Which published strength standards to score against. Default "unspecified" (men's published tables, the same as "male"); "female" applies the published women-to-men ratios. */
   standards: StandardsReference;
+  /**
+   * Exercises (normalised names or library keys) the user marked "No muscle credit": they are logged and counted in
+   * volume, but give no muscle any score. Optional; absent means none.
+   */
+  noMuscleCredit?: string[];
 }
 
 /** Shape persisted in the IndexedDB `settings` store. */
@@ -58,6 +64,15 @@ export interface ExerciseSettingsRecord {
   patterns?: PatternRestrictions;
   focusMuscles?: MuscleGroupId[];
   standards?: StandardsReference;
+  noMuscleCredit?: string[];
+}
+
+/** An exercise with no muscle credit: still logged and still counted in volume, never scored. */
+export const NO_CREDIT_MAPPING: ExerciseMapping = { muscles: [], scoring: { method: "volumeOnly" }, bodyweightFraction: 0 };
+
+/** The form a name is stored under in noMuscleCredit. */
+export function noCreditKey(nameOrKey: string): string {
+  return nameOrKey.trim().toLowerCase();
 }
 
 export function emptyExerciseSettings(): ExerciseSettingsData {
@@ -112,6 +127,11 @@ export function normalizeExerciseSettings(raw: unknown): ExerciseSettingsData {
   // "general" / "women" are the names an earlier version stored.
   if (record.standards === "female" || record.standards === "women") result.standards = "female";
   else if (record.standards === "male") result.standards = "male";
+
+  if (Array.isArray(record.noMuscleCredit)) {
+    const names = Array.from(new Set(record.noMuscleCredit.filter((n): n is string => typeof n === "string").map(noCreditKey).filter(Boolean)));
+    if (names.length > 0) result.noMuscleCredit = names;
+  }
 
   if (Array.isArray(record.focusMuscles)) {
     result.focusMuscles = record.focusMuscles.filter((m): m is MuscleGroupId => typeof m === "string" && MUSCLE_IDS.has(m));
@@ -179,8 +199,14 @@ function patternRestriction(
 }
 
 export function resolveConfigForKey(key: string, settings?: ExerciseSettingsData): ResolvedExerciseConfig | null {
-  const mapping = EXERCISE_MUSCLE_MAP[key];
-  if (!mapping) return null;
+  const libraryMapping = EXERCISE_MUSCLE_MAP[key];
+  if (!libraryMapping) return null;
+  // "No muscle credit" (the user's choice) empties the muscles but keeps everything else about the exercise.
+  const mapping = settings?.noMuscleCredit?.includes(key) ? { ...libraryMapping, muscles: [] } : libraryMapping;
+  return buildConfig(key, mapping, settings, exerciseDisplayName(key));
+}
+
+function buildConfig(key: string, mapping: ExerciseMapping, settings: ExerciseSettingsData | undefined, displayName: string): ResolvedExerciseConfig {
   const o = settings?.overrides[key];
 
   // Per-exercise overrides win over the pattern (restricted: false = "allowed anyway").
@@ -204,7 +230,7 @@ export function resolveConfigForKey(key: string, settings?: ExerciseSettingsData
 
   return {
     key,
-    displayName: exerciseDisplayName(key),
+    displayName,
     mapping,
     loadMultiplier: o?.loadMultiplier ?? 1,
     sides: mapping.sides ?? 1,
@@ -221,7 +247,15 @@ export function resolveConfigForKey(key: string, settings?: ExerciseSettingsData
 /** Resolved settings for a logged exercise name, or null when it isn't mapped. */
 export function resolveExerciseConfig(exerciseName: string, settings?: ExerciseSettingsData): ResolvedExerciseConfig | null {
   const key = canonicalExerciseKey(exerciseName);
-  return key ? resolveConfigForKey(key, settings) : null;
+  if (key) return resolveConfigForKey(key, settings);
+  // Not in the library. The user may have said "no muscle credit"; otherwise a mapping inferred from the name's keywords
+  // applies by default. Nothing inferable: null, and the name stays under "Needs mapping".
+  const name = exerciseName.trim();
+  const norm = noCreditKey(name);
+  if (!norm) return null;
+  if (settings?.noMuscleCredit?.includes(norm)) return buildConfig(norm, NO_CREDIT_MAPPING, settings, name);
+  const inferred = inferMappingFromName(name);
+  return inferred ? buildConfig(norm, inferred.mapping, settings, name) : null;
 }
 
 /**
@@ -308,4 +342,23 @@ export function allowedPrimaryExercises(group: MuscleGroupId, settings?: Exercis
 /** A muscle's decay is "paused" only when it has no allowed exercise at all. */
 export function groupHasAllowedExercise(group: MuscleGroupId, settings?: ExerciseSettingsData): boolean {
   return allowedPrimaryExercises(group, settings).length > 0;
+}
+
+/** Names the library doesn't know that were mapped from keywords (for listing "Auto-mapped"), with where they went. */
+export function autoMappedExercises(exerciseNames: string[], settings?: ExerciseSettingsData): { name: string; muscles: string; reason: string }[] {
+  const seen = new Set<string>();
+  const result: { name: string; muscles: string; reason: string }[] = [];
+  for (const raw of exerciseNames) {
+    const name = raw.trim();
+    const norm = noCreditKey(name);
+    if (!name || seen.has(norm) || canonicalExerciseKey(name) || settings?.noMuscleCredit?.includes(norm)) continue;
+    seen.add(norm);
+    const inferred = inferMappingFromName(name);
+    if (!inferred) continue;
+    const muscles = inferred.mapping.muscles.length === 0
+      ? "no muscle credit"
+      : inferred.mapping.muscles.map((m) => `${MUSCLE_GROUPS.find((g) => g.id === m.group)?.label ?? m.group}${m.weight >= 1 ? "" : " (incidental)"}`).join(", ");
+    result.push({ name, muscles, reason: inferred.reason });
+  }
+  return result;
 }

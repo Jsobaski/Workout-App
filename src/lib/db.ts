@@ -316,6 +316,7 @@ export async function saveExerciseSettings(data: ExerciseSettingsData): Promise<
     patterns: data.patterns,
     focusMuscles: data.focusMuscles,
     standards: data.standards,
+    ...(data.noMuscleCredit && data.noMuscleCredit.length > 0 ? { noMuscleCredit: data.noMuscleCredit } : {}),
   };
   await db.put("settings", record);
 }

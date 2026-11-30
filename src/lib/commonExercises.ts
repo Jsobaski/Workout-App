@@ -36,6 +36,7 @@ export const COMMON_EXERCISES = [
   "Skull Crusher",
   "Dip",
   "Pallof Press",
+  "Cable Torso Rotation",
   "Cable Woodchop",
   "Dead Bug",
   "Plank",
@@ -44,6 +45,7 @@ export const COMMON_EXERCISES = [
   "Farmer Hold",
   "Single Arm Farmer Hold",
   "Back Extension",
+  "Tibialis Raise",
   "Calf Raise",
 
   // Hip stability / activation
