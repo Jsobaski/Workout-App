@@ -171,7 +171,7 @@ describe("export: Obliques and Abs arithmetic after Cable Torso Rotation", () =>
       deltaByGroup: compareSnapshots(run([]).statsByGroup, result.statsByGroup), entries,
     });
     const lines = text.split("\n");
-    const arithmeticFor = (label: string) => lines.slice(lines.findIndex((l) => l.startsWith(`- ${label}`))).find((l) => l.startsWith("    = primary"))!;
+    const arithmeticFor = (label: string) => lines.slice(lines.findIndex((l) => l.startsWith(`- ${label}`))).find((l) => l.startsWith("    = "))!;
     expect(arithmeticFor("Obliques")).toMatch(/incidental|consistency [\d.]+ \(/);
     expect(arithmeticFor("Obliques")).not.toContain("incidental exposure only"); // primary work: not capped
     expect(arithmeticFor("Abs")).toContain("incidental exposure only, capped at 19.9");

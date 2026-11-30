@@ -77,11 +77,11 @@ describe("the export prints the arithmetic behind every score", () => {
 
   it("Traps shows primary, capped secondary, consistency, the floor or incidental cap, and the final chain", () => {
     const lines = exportText(entries).split("\n");
-    const line = lines.slice(lines.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = primary"))!;
-    expect(line).toMatch(/primary [\d.]+ \(DB Shrugs\) \+ secondary [\d.]+ \(best Trap Bar Deadlift [\d.]+, capped at [\d.]+\) \+ consistency [\d.]+ \([\d.]+ weighted days, max 10.0\) = [\d.]+/);
+    const line = lines.slice(lines.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = "))!;
+    expect(line).toMatch(/primary [\d.]+ \(DB Shrugs\) \+ consistency [\d.]+ \([\d.]+ weighted days, max 10.0\) = [\d.]+ \[secondary not counted \(not higher than the primary term\): Trap Bar Deadlift [\d.]+, capped at [\d.]+\]/);
     expect(line).not.toContain("basis-change floor"); // the capped incidental score is not carried into the first shrug session
     const before = exportText(helpers()).split("\n");
-    const incidental = before.slice(before.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = primary"))!;
+    const incidental = before.slice(before.findIndex((l) => l.startsWith("- Traps"))).find((l) => l.startsWith("    = "))!;
     expect(incidental).toContain("incidental exposure only, capped at 19.9");
     expect(line).toMatch(/→ raw [\d.]+ → soft cap → peak [\d.]+ → decay ×[\d.]+ → [\d.]+/);
   });

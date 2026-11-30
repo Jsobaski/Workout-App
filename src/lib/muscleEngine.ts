@@ -74,13 +74,19 @@ export interface ScoreArithmetic {
   primary: { name: string | null; peak: number; effective: number };
   /** Best secondary/minor credit before and after the cap (0.5 x the primary credit, or a flat cap with no primary). */
   secondary: { name: string | null; raw: number; cap: number; credited: number };
+  /**
+   * The lift term that is actually counted: the best primary lift, or, only when it gives no more than the capped secondary
+   * credit (i.e. the muscle has no lift giving primary credit), that capped secondary credit. Never both: secondary credit is
+   * not added to a primary lift.
+   */
+  base: { source: "primary" | "secondary"; name: string | null; value: number };
   /** Consistency bonus in points, the most it could be, and the weighted training days behind it. */
   consistency: { points: number; maxPoints: number; weightedDays: number };
   /** The earlier score kept by the basis-change floor, when it applies. */
   basisFloor: number | null;
   /** True when the muscle only has incidental (secondary/minor) exposure, so its whole score is capped at SECONDARY_ONLY_CAP. */
   incidentalOnly: boolean;
-  /** primary + secondary + consistency, before the floor and the soft cap. */
+  /** base + consistency, before the floor and the soft cap. */
   rawSum: number;
   /** Raw peak after the floor and any incidental cap, then after the soft cap (the displayed peak before any provisional hold). */
   peakRaw: number;
@@ -584,6 +590,10 @@ export function computeMuscleEngine(
           cap: secondaryCap,
           credited: Math.min(bestSecondaryScore, secondaryCap),
         },
+        base:
+          Math.min(bestSecondaryScore, secondaryCap) > bestPrimaryScore
+            ? { source: "secondary", name: bestSecondaryName, value: Math.min(bestSecondaryScore, secondaryCap) }
+            : { source: "primary", name: bestLift?.exerciseName ?? null, value: bestPrimaryScore },
         consistency: { points: bonusPoints, maxPoints: bonusMax, weightedDays },
         basisFloor: floorPeak != null ? floorRaw : null,
         incidentalOnly,

@@ -61,12 +61,17 @@ function arithmeticLine(s: MuscleStats): string | null {
   const a = s.arithmetic;
   if (!a) return null;
   const n = (v: number) => v.toFixed(1);
-  const parts = [
-    `primary ${n(a.primary.peak)}${a.primary.name ? ` (${a.primary.name}${a.primary.effective < a.primary.peak - 0.05 ? `, ${n(a.primary.effective)} after decay` : ""})` : ""}`,
-    `secondary ${n(a.secondary.credited)}${a.secondary.name ? ` (best ${a.secondary.name} ${n(a.secondary.raw)}, capped at ${n(a.secondary.cap)})` : ""}`,
-    `consistency ${n(a.consistency.points)} (${a.consistency.weightedDays.toFixed(1)} weighted days, max ${n(a.consistency.maxPoints)})`,
-  ];
+  // Only what is counted: one lift term (the best primary lift, or the capped secondary credit when the muscle has no
+  // primary credit) plus the consistency bonus. Secondary credit that isn't counted is noted after the total.
+  const base =
+    a.base.source === "primary"
+      ? `primary ${n(a.base.value)}${a.base.name ? ` (${a.base.name}${a.primary.effective < a.primary.peak - 0.05 ? `, ${n(a.primary.effective)} after decay` : ""})` : ""}`
+      : `secondary ${n(a.base.value)} (base, since no lift gives primary credit: best ${a.base.name}, capped at ${n(a.secondary.cap)})`;
+  const parts = [base, `consistency ${n(a.consistency.points)} (${a.consistency.weightedDays.toFixed(1)} weighted days, max ${n(a.consistency.maxPoints)})`];
   let text = `    = ${parts.join(" + ")} = ${n(a.rawSum)}`;
+  if (a.base.source === "primary" && a.secondary.name && a.secondary.raw > 0) {
+    text += ` [secondary not counted (not higher than the primary term): ${a.secondary.name} ${n(a.secondary.raw)}, capped at ${n(a.secondary.cap)}]`;
+  }
   if (a.incidentalOnly) text += `; incidental exposure only, capped at ${n(SECONDARY_ONLY_CAP)}`;
   if (a.basisFloor != null && a.basisFloor > a.rawSum) text += `; basis-change floor keeps the earlier score ${n(a.basisFloor)}`;
   text += ` → raw ${n(a.peakRaw)} → soft cap → peak ${n(a.peakSoftCapped)} → decay ×${a.decayShare.toFixed(2)} → ${n(a.effectiveBeforeHold)}`;
@@ -82,8 +87,10 @@ function breakdownLines(s: MuscleStats, asOfDateKey: string): string[] {
     const days = e.lastDateKey ? daysBetween(e.lastDateKey, asOfDateKey) : null;
     const lost = e.peakScore > 0 ? Math.round((1 - e.effectiveScore / e.peakScore) * 100) : 0;
     const role = e.weight >= 1 ? "primary" : e.weight >= 0.4 ? "secondary" : "minor";
+    // Secondary/minor credit only counts when it is the base term (the muscle has no primary credit).
+    const counted = e.weight >= 1 || (s.arithmetic?.base.source === "secondary" && s.arithmetic.base.name === e.name);
     lines.push(
-      `    · ${e.name} (${role}${e.restricted ? ", restricted" : ""}): ~${Math.round(e.e1RM)} lb e1RM, credit ${formatScore(e.peakScore)} → ${formatScore(e.effectiveScore)}` +
+      `    · ${e.name} (${role}${counted ? "" : ", not counted"}${e.restricted ? ", restricted" : ""}): ~${Math.round(e.e1RM)} lb e1RM, credit ${formatScore(e.peakScore)} → ${formatScore(e.effectiveScore)}` +
         (e.lastDateKey ? `, last done ${shortDate(e.lastDateKey)} (${days}d ago${lost > 0 ? `, decayed ${lost}%` : ""})` : ", never done meaningfully")
     );
   }
@@ -103,7 +110,7 @@ function scoringRulesLines(settings?: ExerciseSettingsData): string[] {
   return [
     `Scoring rules (standards version ${STANDARDS_VERSION}):`,
     `- e1RM = Epley (weight x (1 + reps/30)) on credited reps: reps 1-${E1RM_FULL_CREDIT_REPS} count in full, reps ${taperReps} count ${Math.round(E1RM_TAPER_CREDIT * 100)}% each, reps above ${E1RM_MAX_CREDITED_REPS} add nothing. E.g. 12 reps count as ${E1RM_FULL_CREDIT_REPS + (E1RM_MAX_CREDITED_REPS - E1RM_FULL_CREDIT_REPS) * E1RM_TAPER_CREDIT}.`,
-    `- Each lift's e1RM is compared with strength-standard tables (multiples of bodyweight for a ${REFERENCE_BODYWEIGHT_LB} lb lifter, scaled by bodyweight^2/3, bodyweight clamped to ${BODYWEIGHT_CLAMP_LB[0]}-${BODYWEIGHT_CLAMP_LB[1]} lb); a muscle's score comes from its best primary lift plus capped secondary credit and a small consistency bonus (${VOLUME_BONUS_WINDOW_DAYS}-day window).`,
+    `- Each lift's e1RM is compared with strength-standard tables (multiples of bodyweight for a ${REFERENCE_BODYWEIGHT_LB} lb lifter, scaled by bodyweight^2/3, bodyweight clamped to ${BODYWEIGHT_CLAMP_LB[0]}-${BODYWEIGHT_CLAMP_LB[1]} lb); a muscle's score is its best primary lift (secondary credit is never added to it) or, only when the muscle has no lift giving primary credit, the capped secondary credit (max ${SECONDARY_ONLY_CAP}), plus a consistency bonus (${VOLUME_BONUS_WINDOW_DAYS}-day window).`,
     `- Decay (one rule for every muscle): credit holds for ${DECAY_GRACE_DAYS} days after the work that earned it, then fades toward a floor of ${Math.round(DECAY_FLOOR_RATIO * 100)}% of its peak. Strength-scored muscles decay each lift on its own last-done date, so training one lift never keeps another lift's old peak fresh; the muscle's score is its best decayed lift. Consistency-scored muscles (e.g. planks) use the best ${VOLUME_BONUS_WINDOW_DAYS}-day window that ended within the last ${CONSISTENCY_LOOKBACK_DAYS} days, decayed from the last primary work. Decay never counts as new work or resets the stale clock.`,
     ...(hasAnyRestrictions(settings)
       ? ["- Restricted exercises are scored exactly like any other (restrictions only affect suggestions, and pause decay only when every exercise for a muscle is restricted); the breakdown marks them (restricted)."]
