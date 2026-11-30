@@ -1,6 +1,6 @@
 import { FoodEntry, WorkoutEntry } from "./types";
 import { ExerciseSettingsData, effectiveLoadForSet, resolveExerciseConfig } from "./exerciseSettings";
-import { BODYWEIGHT_FALLBACK_LB, DEFAULT_BODYWEIGHT_FRACTION } from "./muscleScoreConfig";
+import { BODYWEIGHT_FALLBACK_LB } from "./muscleScoreConfig";
 
 export interface DayNutritionTotals {
   calories: number;
@@ -43,7 +43,9 @@ export function entryVolumeParts(entry: WorkoutEntry, opts: VolumeOptions = {}):
   if (entry.timed) return { loaded: 0, bodyweight: 0 };
   const cfg = resolveExerciseConfig(entry.exerciseName, opts.settings);
   const bodyweightLb = opts.bodyweightLb && opts.bodyweightLb > 0 ? opts.bodyweightLb : BODYWEIGHT_FALLBACK_LB;
-  const fraction = cfg?.bodyweightFraction ?? DEFAULT_BODYWEIGHT_FRACTION;
+  // An exercise the app can't resolve (or one whose fraction is 0, like Tibialis Raise) gets no bodyweight credit: credit is only
+  // ever given for a movement known to carry bodyweight, never guessed.
+  const fraction = cfg ? cfg.bodyweightFraction : 0;
   const multiplier = cfg?.loadMultiplier ?? 1;
   const sides = cfg?.sides ?? 1;
   let loaded = 0;
