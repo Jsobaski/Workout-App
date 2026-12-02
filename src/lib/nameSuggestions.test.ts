@@ -13,6 +13,11 @@ describe("exercise name autocomplete", () => {
     expect(canonicalExerciseKey("Chest Fly")).toBe("pec deck");
   });
 
+  it("\"Pec Fly\" and \"Nautilus Pec\" find the machine too", () => {
+    expect(suggest("Pec Fly")).toEqual(expect.arrayContaining(["Pec Fly", "Nautilus Pec Fly"]));
+    expect(suggest("Nautilus Pec")).toContain("Nautilus Pec Fly");
+  });
+
   it("brand and variant names are found, and library names still come first", () => {
     expect(suggest("Nautilus Chest")).toContain("Nautilus Chest Fly");
     expect(suggest("Inspiration")).toContain("Inspiration Biceps Curl");

@@ -187,7 +187,7 @@ describe("exercises added from the user's checklist", () => {
   });
 
   it("Nautilus Chest Fly is the seated chest fly machine (Pec Deck): chest primary, stack load, scored", () => {
-    for (const name of ["Nautilus Chest Fly", "Nautilus Chest Fly Machine", "Chest Fly Machine", "Pec Deck"]) {
+    for (const name of ["Nautilus Chest Fly", "Nautilus Chest Fly Machine", "Chest Fly Machine", "Pec Deck", "Pec Fly", "Pec Fly Machine", "Nautilus Pec Fly", "Nautilus Pec Fly Machine"]) {
       expect(canonicalExerciseKey(name), name).toBe("pec deck");
     }
     const m = lookupExerciseMapping("Nautilus Chest Fly")!;
