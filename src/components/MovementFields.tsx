@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SetEntry, WorkoutEntry } from "@/lib/types";
-import { fuzzyMatchNames } from "@/lib/fuzzyMatch";
+import { suggestExerciseNames } from "@/lib/nameSuggestions";
 import { COMMON_EXERCISES } from "@/lib/commonExercises";
 import { findLastWorkoutEntryForExercise, listAllWorkoutEntries } from "@/lib/db";
 import { formatShortDate, todayKey } from "@/lib/date";
@@ -46,7 +46,7 @@ export default function MovementFields({
   const historyNames = useMemo(() => new Set(exerciseNames), [exerciseNames]);
   const allNames = useMemo(() => Array.from(new Set([...exerciseNames, ...COMMON_EXERCISES])), [exerciseNames]);
   const suggestions = useMemo(() => {
-    const matches = fuzzyMatchNames(name, allNames, 6, historyNames);
+    const matches = suggestExerciseNames(name, allNames, historyNames);
     // Once the name is typed out in full there is nothing left to complete; an open list would only cover the
     // "Last time" row and the suggestion below it.
     const typed = name.trim().toLowerCase();
