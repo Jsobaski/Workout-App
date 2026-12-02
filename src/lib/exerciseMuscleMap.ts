@@ -398,6 +398,8 @@ export const EXERCISE_ALIASES: Record<string, string> = {
   "angled leg press": "leg press",
   "plate loaded leg press": "leg press",
   "chest press - nautilus machine": "chest press machine",
+  "nautilus chest fly": "pec deck",
+  "nautilus chest fly machine": "pec deck",
   "nautilus leverage chest press": "chest press machine",
   "nautilus leverage incline chest press": "incline chest press machine",
   "hoist preacher curl machine": "preacher curl machine",

@@ -186,6 +186,16 @@ describe("exercises added from the user's checklist", () => {
     expect(canonicalExerciseKey("Hip Thrust")).toBe("hip thrust");
   });
 
+  it("Nautilus Chest Fly is the seated chest fly machine (Pec Deck): chest primary, stack load, scored", () => {
+    for (const name of ["Nautilus Chest Fly", "Nautilus Chest Fly Machine", "Chest Fly Machine", "Pec Deck"]) {
+      expect(canonicalExerciseKey(name), name).toBe("pec deck");
+    }
+    const m = lookupExerciseMapping("Nautilus Chest Fly")!;
+    expect(m.muscles.filter((x) => x.weight >= 1).map((x) => x.group)).toEqual(["midLowerChest"]);
+    expect(m.loadBasis).toBe("stack");
+    expect(m.scoring.method).toBe("proxy");
+  });
+
   it("movement-pattern tags are on the new hinge, rotation, split-stance and squat exercises", () => {
     const tags = (n: string) => lookupExerciseMapping(n)!.patterns ?? [];
     expect(tags("Good Morning")).toContain("hip_hinge");
