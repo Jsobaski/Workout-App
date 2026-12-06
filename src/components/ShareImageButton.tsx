@@ -5,6 +5,22 @@ import { useAppearance, useTodayKey } from "@/lib/appearance";
 import { resolveTheme } from "@/lib/holidays";
 import type { ShareCardModel } from "@/lib/shareCard";
 
+/** Loads a code chunk, retrying once; after a new deploy an open page can still point at chunks that no longer exist. */
+async function loadChunk<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load();
+  } catch {
+    await new Promise((r) => setTimeout(r, 300));
+    return await load();
+  }
+}
+
+/** True for "the page is older than the deployed code" failures, where a single reload fixes it. */
+function isStaleChunkError(err: unknown): boolean {
+  const text = `${err instanceof Error ? err.name : ""} ${err instanceof Error ? err.message : String(err)}`;
+  return /ChunkLoad|dynamically imported module|Loading chunk|Importing a module script failed|Failed to fetch/i.test(text);
+}
+
 // Builds the card image on tap and opens the share sheet (or downloads it). Copy-as-text stays separate.
 export default function ShareImageButton({
   getModel,
@@ -23,6 +39,7 @@ export default function ShareImageButton({
   const { theme } = useAppearance();
   const today = useTodayKey();
   const [state, setState] = useState<"idle" | "working" | "done" | "error" | "ready">("idle");
+  const [reason, setReason] = useState("");
   // The share code is loaded ahead of the tap, and an image that was built but couldn't be shared (the tap had expired) is
   // kept, so the next tap opens the share sheet straight away.
   const shareModule = useRef<typeof import("@/lib/shareImage") | null>(null);
@@ -46,7 +63,10 @@ export default function ShareImageButton({
     }
     setState("working");
     try {
-      const [{ renderShareCard }, { shareImage }] = await Promise.all([import("@/lib/shareCardCanvas"), import("@/lib/shareImage")]);
+      const [{ renderShareCard }, { shareImage }] = await Promise.all([
+        loadChunk(() => import("@/lib/shareCardCanvas")),
+        loadChunk(() => import("@/lib/shareImage")),
+      ]);
       const holiday = today ? resolveTheme(today, theme) : null;
       const emojis = holiday?.emojis.slice(0, 5);
       let blob: Blob;
@@ -60,6 +80,11 @@ export default function ShareImageButton({
       } else {
         throw new Error("Nothing to share");
       }
+      try {
+        sessionStorage.removeItem("shareImageReloaded"); // the code is current: allow one more self-heal reload later
+      } catch {
+        // storage unavailable
+      }
       const result = await shareImage(blob, filename, title);
       if (result === "needs-tap") {
         pending.current = { blob, title };
@@ -67,10 +92,24 @@ export default function ShareImageButton({
         return; // stays on "Tap to share" until tapped (or the data changes)
       }
       setState(result === "cancelled" ? "idle" : "done");
-    } catch {
+    } catch (err) {
+      console.error("Share image failed", err);
+      if (isStaleChunkError(err)) {
+        // The page was loaded before the latest update: reload once to pick up the current code (no loop if it persists).
+        try {
+          if (!sessionStorage.getItem("shareImageReloaded")) {
+            sessionStorage.setItem("shareImageReloaded", "1");
+            window.location.reload();
+            return;
+          }
+        } catch {
+          // storage unavailable: just show the error
+        }
+      }
+      setReason(err instanceof Error ? err.name || err.message : "unknown");
       setState("error");
     }
-    setTimeout(() => setState("idle"), 2000);
+    setTimeout(() => setState("idle"), 4000);
   }
 
   return (
@@ -83,7 +122,7 @@ export default function ShareImageButton({
         "rounded-full border border-white/10 px-3 py-1.5 text-sm font-medium text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
       }
     >
-      {state === "working" ? "Making image…" : state === "done" ? "Image ready" : state === "ready" ? "Tap to share" : state === "error" ? "Couldn't make image" : "Share image"}
+      {state === "working" ? "Making image…" : state === "done" ? "Image ready" : state === "ready" ? "Tap to share" : state === "error" ? `Couldn't make image${reason ? ` (${reason.slice(0, 24)})` : ""}` : "Share image"}
     </button>
   );
 }
