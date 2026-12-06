@@ -6,7 +6,7 @@ import { compareSnapshots } from "./muscleComparison";
 import { formatMuscleSummaryText } from "./muscleShareText";
 import { emptyExerciseSettings } from "./exerciseSettings";
 import { decayFactor } from "./muscleScoring";
-import { CONSISTENCY_LOOKBACK_DAYS, LIFT_FAMILY_STANDARDS } from "./muscleScoreConfig";
+import { CONSISTENCY_LOOKBACK_DAYS, CONSISTENCY_ONLY_CAP, LIFT_FAMILY_STANDARDS } from "./muscleScoreConfig";
 import { shiftDateKey } from "./date";
 import { WorkoutEntry } from "./types";
 
@@ -34,10 +34,10 @@ describe("consistency peaks use a recent lookback", () => {
   it("an in-lookback (42 day) peak still counts, but decays from the day it was reached, not from the latest thin session", () => {
     const peakWindow = eightPlanks([41, 44, 47, 50, 53, 56, 59, 62]);
     const s = run([...peakWindow, plank("r", 29)]).statsByGroup.obliques;
-    expect(s.peak!).toBeCloseTo(70, 0);
-    // The peak window ended 41 days ago: it is worth 70 x decay(41), not 70 x decay(29).
-    expect(s.effective!).toBeCloseTo(70 * decayFactor(41), 1);
-    expect(s.effective!).toBeLessThan(70 * decayFactor(29));
+    expect(s.peak!).toBeCloseTo(CONSISTENCY_ONLY_CAP, 1); // a full window reads 70 before the consistency-only cap
+    // The peak window ended 41 days ago: it is worth the capped peak x decay(41), not x decay(29).
+    expect(s.effective!).toBeCloseTo(CONSISTENCY_ONLY_CAP * decayFactor(41), 1);
+    expect(s.effective!).toBeLessThan(CONSISTENCY_ONLY_CAP * decayFactor(29));
   });
 
   it("reports the window and the exercises that produced the peak, flagging restricted ones (they still count)", () => {

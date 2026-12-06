@@ -17,6 +17,7 @@ import {
 } from "./exerciseSettings";
 import {
   CONSISTENCY_LOOKBACK_DAYS,
+  CONSISTENCY_ONLY_CAP,
   BODYWEIGHT_FALLBACK_LB,
   DEFAULT_STALE_THRESHOLD_DAYS,
   FRESHNESS_SET_THRESHOLD_RATIO,
@@ -84,6 +85,8 @@ export interface ScoreArithmetic {
   consistency: { points: number; maxPoints: number; weightedDays: number };
   /** The earlier score kept by the basis-change floor, when it applies. */
   basisFloor: number | null;
+  /** True when a consistency-only muscle's raw sum was cut to CONSISTENCY_ONLY_CAP. */
+  consistencyOnlyCapped: boolean;
   /** True when the muscle only has incidental (secondary/minor) exposure, so its whole score is capped at SECONDARY_ONLY_CAP. */
   incidentalOnly: boolean;
   /** base + consistency, before the floor and the soft cap. */
@@ -467,7 +470,10 @@ export function computeMuscleEngine(
     // A muscle that only ever gets incidental (secondary/minor) exposure can't be scored above the incidental cap, no
     // matter how often that exposure shows up: showing up as a helper isn't training the muscle.
     const incidentalOnly = !hasPrimaryExposure;
-    let peakRaw = incidentalOnly ? Math.min(rawSum, SECONDARY_ONLY_CAP) : rawSum;
+    // Likewise a muscle scored only by consistency (a primary exercise but no strength table) tops out at CONSISTENCY_ONLY_CAP.
+    const consistencyOnlyCapped = !incidentalOnly && !hasLoadablePrimary && rawSum > CONSISTENCY_ONLY_CAP;
+    const rawCap = incidentalOnly ? SECONDARY_ONLY_CAP : !hasLoadablePrimary ? CONSISTENCY_ONLY_CAP : Infinity;
+    let peakRaw = Math.min(rawSum, rawCap);
     let peak = softCapScore(peakRaw);
 
     // Basis change: a muscle that was scored from consistency of its own primary work (no loadable lift yet) and now
@@ -526,7 +532,10 @@ export function computeMuscleEngine(
     const bonusEff = consistencyPeak ? effectiveConsistencyBonus : bonusPoints * muscleDecay;
     const effectiveRawPerLift = Math.max(liftPartEff + bonusEff, floorRaw * muscleDecay);
     // When every component shares one clock this equals peak * decayFactor, as before.
-    const perLiftRatio = peakRaw > 0 ? Math.min(1, effectiveRawPerLift / peakRaw) : muscleDecay;
+    // For a consistency-only muscle the cap cuts the peak, and the decay share is measured against the uncut sum so the cap
+    // doesn't hide the decay.
+    const ratioBase = !incidentalOnly && !hasLoadablePrimary ? rawSum : peakRaw;
+    const perLiftRatio = ratioBase > 0 ? Math.min(1, effectiveRawPerLift / ratioBase) : muscleDecay;
     let effective = pausedRestricted ? peak : peak * perLiftRatio;
     const uncappedEffective = effective;
     const decayShare = pausedRestricted ? 1 : perLiftRatio;
@@ -544,18 +553,24 @@ export function computeMuscleEngine(
     if (hasLoadablePrimary && bestLiftKey != null) {
       const topGroup = groupKeyOf(bestLiftKey);
       provisionalSessions = sessionsOf(topGroup);
-      const establishedElsewhere = Array.from(exerciseScores.values()).some(
-        (e) => e.weight >= 1 && e.groupKey !== topGroup && sessionsOf(e.groupKey) >= PROVISIONAL_MIN_SESSIONS
-      );
-      provisional = provisionalSessions < PROVISIONAL_MIN_SESSIONS && !establishedElsewhere;
+      // Counted per lift group (grouped exercises share their days), for the lift that leads the score. Other established
+      // lifts don't exempt it: a new lift that takes the lead is provisional however much other history the muscle has.
+      provisional = provisionalSessions < PROVISIONAL_MIN_SESSIONS;
     }
     if (provisional) {
       const computedTier = tierForScore(effective);
       if (computedTier.minScore > 0) {
         const cap = computedTier.minScore - PROVISIONAL_CAP_EPSILON;
         // The cap never pushes a muscle below the score it already had (see the basis-change floor).
-        effective = Math.max(Math.min(effective, cap), Math.min(effective, floorEffective ?? 0));
-        peak = Math.max(Math.min(peak, cap), Math.min(peak, floorPeak ?? 0));
+        // ...nor below what the muscle's established lifts (3+ sessions each, decayed on their own clocks) already support.
+        const topGroupKey = groupKeyOf(bestLiftKey!);
+        const established = Array.from(exerciseScores.values()).filter(
+          (e) => e.weight >= 1 && e.groupKey !== topGroupKey && sessionsOf(e.groupKey) >= PROVISIONAL_MIN_SESSIONS
+        );
+        const establishedEffective = established.length > 0 ? Math.min(100, Math.max(...established.map((e) => e.effectiveScore)) + bonusPoints * muscleDecay) : 0;
+        const establishedPeak = established.length > 0 ? Math.min(100, Math.max(...established.map((e) => e.peakScore)) + bonusPoints) : 0;
+        effective = Math.max(Math.min(effective, cap), Math.min(effective, floorEffective ?? 0), Math.min(effective, establishedEffective));
+        peak = Math.max(Math.min(peak, cap), Math.min(peak, floorPeak ?? 0), Math.min(peak, establishedPeak));
         provisionalHeld = effective < effectiveBeforeHold - 1e-9;
       }
     }
@@ -596,6 +611,7 @@ export function computeMuscleEngine(
             : { source: "primary", name: bestLift?.exerciseName ?? null, value: bestPrimaryScore },
         consistency: { points: bonusPoints, maxPoints: bonusMax, weightedDays },
         basisFloor: floorPeak != null ? floorRaw : null,
+        consistencyOnlyCapped,
         incidentalOnly,
         rawSum,
         peakRaw,

@@ -38,6 +38,8 @@ export const SECONDARY_MUSCLE_WEIGHT = 0.4; // a set's contribution to a seconda
 export const SECONDARY_CAP_FRACTION = 0.5;
 /** A muscle with no load-scored primary lift can take at most this much strength score from secondary credit. */
 export const SECONDARY_ONLY_CAP = 19.9; // just under the Developing boundary (20): incidental exposure alone always reads Needs Work
+/** A muscle scored only by consistency (no strength table: planks, holds, rotations) can never read above this, so attendance alone never looks Strong or Elite. */
+export const CONSISTENCY_ONLY_CAP = 59.9;
 export const MINOR_MUSCLE_WEIGHT = 0.15; // incidental credit (e.g. curls -> forearms); counts for score, never resets "last trained"
 export const VOLUME_BONUS_MAX_POINTS = 10; // max points the volume/consistency component can add on top of the load-standard score
 export const VOLUME_BONUS_WINDOW_DAYS = 28;

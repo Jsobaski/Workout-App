@@ -264,14 +264,19 @@ describe("provisional scores", () => {
     expect(withTwoFree.provisionalSessions).toBe(1); // the machine's own history, not the dumbbell sessions
   });
 
-  it("is not 'solely' when another primary lift has an established history, and never applies to reps/time scoring", () => {
+  it("applies to a new lift that takes the lead even when other lifts are established (held, but never below what they support), and never to reps/time scoring", () => {
     const established = [
       make("1", "2026-08-20", "DB Bicep Curl", 10, 30),
       make("2", "2026-08-27", "DB Bicep Curl", 10, 30),
       make("3", "2026-09-03", "DB Bicep Curl", 10, 30),
       make("4", "2026-10-14", "Preacher Curl Machine", 10, 80),
     ];
-    expect(computeMuscleEngine(established, BW, TODAY).statsByGroup.biceps.provisional).toBe(false);
+    const biceps = computeMuscleEngine(established, BW, TODAY).statsByGroup.biceps;
+    expect(biceps.bestLift!.exerciseName).toBe("Preacher Curl Machine");
+    expect(biceps.provisional).toBe(true); // the leading lift has 1 session; the DB curl history doesn't exempt it
+    const curlOnly = computeMuscleEngine(established.slice(0, 3), BW, TODAY).statsByGroup.biceps;
+    expect(biceps.effective!).toBeGreaterThanOrEqual(curlOnly.effective! - 1e-9); // the hold never goes below the established lift's own score
+    expect(biceps.effective!).toBeLessThanOrEqual(biceps.uncappedEffective! + 1e-9);
     const plank = [make("1", "2026-10-14", "Plank", 1, 0, true)];
     const abs = computeMuscleEngine(plank, BW, TODAY).statsByGroup.abs;
     expect(abs.scoringBasis).toBe("reps-time");

@@ -35,9 +35,18 @@ const RULES: Rule[] = [
   // Muscles the model doesn't track: an explicit "no muscle credit" instead of guessing a wrong muscle.
   { pattern: /tibialis|\btibs?\b|\bshins?\b|ankle (dorsi|invert|evert)|\bneck\b/i, reason: "works a muscle this app doesn't track (no muscle credit)", muscles: [] },
   {
-    pattern: /pallof|anti.?rotation|rotation|rotate|twist|wood.?chop|\bchop\b|torso/i,
-    unless: /external|internal|rotator|shoulder|face.?pull|hip rotation|neck/i,
-    reason: "rotation / twist / chop / Pallof work trains the obliques, with the abs helping",
+    // Names that unambiguously mean trunk rotation work.
+    pattern: /pallof|anti.?rotation|twist|wood.?chop|\bchop\b/i,
+    unless: /external|internal|rotator|shoulder|face.?pull|\bhip\b|ankle|thoracic|neck/i,
+    reason: "twist / chop / Pallof work trains the obliques, with the abs helping",
+    muscles: [...primary("obliques"), ...secondary("abs")],
+  },
+  {
+    // "rotation" / "torso" alone are ambiguous (hip, shoulder, ankle and thoracic rotation; torso rows and presses), so they only
+    // count when nothing else in the name points elsewhere.
+    pattern: /rotation|rotate|torso/i,
+    unless: /external|internal|rotator|shoulder|face.?pull|\bhip\b|ankle|thoracic|neck|\b(rows?|pull.?downs?|presses|press|curls?|raises?|extensions?|flys?|squats?|deadlifts?)\b/i,
+    reason: "rotation work trains the obliques, with the abs helping",
     muscles: [...primary("obliques"), ...secondary("abs")],
   },
   { pattern: /abduct|clamshell|lateral walk|monster walk|outer thigh/i, reason: "hip abduction trains the glutes", muscles: primary("glutes") },

@@ -33,6 +33,7 @@ const REFERENCE: Record<string, { category: Category; ratios: Profile }> = {
   "cable curl": { category: "machine", ratios: [0.15, 0.3, 0.55] },
   "rope overhead tricep extension": { category: "machine", ratios: [0.25, 0.5, 0.85] },
   "lat pulldown": { category: "machine", ratios: [0.6, 1.0, 1.5] },
+  "straight arm pulldown": { category: "machine", ratios: [0.6, 1.0, 1.5] }, // same pulldown standard as the other cable lat lifts
   "cable row": { category: "machine", ratios: [0.5, 0.9, 1.4] },
   "cable face pulls": { category: "machine", ratios: [0.25, 0.45, 0.75] },
   "rear delt machine": { category: "machine", ratios: [0.25, 0.5, 0.8] },

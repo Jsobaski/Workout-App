@@ -25,6 +25,7 @@ import {
   E1RM_TAPER_CREDIT,
   PROVISIONAL_MIN_SESSIONS,
   REFERENCE_BODYWEIGHT_LB,
+  CONSISTENCY_ONLY_CAP,
   SECONDARY_ONLY_CAP,
   STANDARDS_VERSION,
   TREND_WINDOW_DAYS,
@@ -72,6 +73,7 @@ function arithmeticLine(s: MuscleStats): string | null {
   if (a.base.source === "primary" && a.secondary.name && a.secondary.raw > 0) {
     text += ` [secondary not counted (not higher than the primary term): ${a.secondary.name} ${n(a.secondary.raw)}, capped at ${n(a.secondary.cap)}]`;
   }
+  if (a.consistencyOnlyCapped) text += `; consistency-only muscle (no strength table), capped at ${n(CONSISTENCY_ONLY_CAP)}`;
   if (a.incidentalOnly) text += `; incidental exposure only, capped at ${n(SECONDARY_ONLY_CAP)}`;
   if (a.basisFloor != null && a.basisFloor > a.rawSum) text += `; basis-change floor keeps the earlier score ${n(a.basisFloor)}`;
   text += ` → raw ${n(a.peakRaw)} → soft cap → peak ${n(a.peakSoftCapped)} → decay ×${a.decayShare.toFixed(2)} → ${n(a.effectiveBeforeHold)}`;
