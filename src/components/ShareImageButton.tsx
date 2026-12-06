@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppearance, useTodayKey } from "@/lib/appearance";
 import { resolveTheme } from "@/lib/holidays";
 import type { ShareCardModel } from "@/lib/shareCard";
@@ -22,9 +22,28 @@ export default function ShareImageButton({
 }) {
   const { theme } = useAppearance();
   const today = useTodayKey();
-  const [state, setState] = useState<"idle" | "working" | "done" | "error">("idle");
+  const [state, setState] = useState<"idle" | "working" | "done" | "error" | "ready">("idle");
+  // The share code is loaded ahead of the tap, and an image that was built but couldn't be shared (the tap had expired) is
+  // kept, so the next tap opens the share sheet straight away.
+  const shareModule = useRef<typeof import("@/lib/shareImage") | null>(null);
+  const pending = useRef<{ blob: Blob; title: string } | null>(null);
+  useEffect(() => {
+    import("@/lib/shareImage").then((m) => {
+      shareModule.current = m;
+    });
+    void import("@/lib/shareCardCanvas"); // warm the card renderer so the tap-to-share delay stays short
+  }, []);
 
   async function handleClick() {
+    // Second tap after "Tap to share": the image is already built, so share it immediately (a fresh tap).
+    if (pending.current && shareModule.current) {
+      const { blob, title } = pending.current;
+      pending.current = null;
+      const result = await shareModule.current.shareImage(blob, filename, title, { fromFreshTap: true });
+      setState(result === "cancelled" ? "idle" : "done");
+      setTimeout(() => setState("idle"), 2000);
+      return;
+    }
     setState("working");
     try {
       const [{ renderShareCard }, { shareImage }] = await Promise.all([import("@/lib/shareCardCanvas"), import("@/lib/shareImage")]);
@@ -42,6 +61,11 @@ export default function ShareImageButton({
         throw new Error("Nothing to share");
       }
       const result = await shareImage(blob, filename, title);
+      if (result === "needs-tap") {
+        pending.current = { blob, title };
+        setState("ready");
+        return; // stays on "Tap to share" until tapped (or the data changes)
+      }
       setState(result === "cancelled" ? "idle" : "done");
     } catch {
       setState("error");
@@ -59,7 +83,7 @@ export default function ShareImageButton({
         "rounded-full border border-white/10 px-3 py-1.5 text-sm font-medium text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
       }
     >
-      {state === "working" ? "Making image…" : state === "done" ? "Image ready" : state === "error" ? "Couldn't make image" : "Share image"}
+      {state === "working" ? "Making image…" : state === "done" ? "Image ready" : state === "ready" ? "Tap to share" : state === "error" ? "Couldn't make image" : "Share image"}
     </button>
   );
 }
