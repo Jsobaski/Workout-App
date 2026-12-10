@@ -109,4 +109,5 @@ export const COMMON_EXERCISES = [
   "Battle Ropes",
   "Wrist Curls (Palms Up)",
   "Wrist Curls (Palms Down)",
+  "DB Wrist Twist",
 ];

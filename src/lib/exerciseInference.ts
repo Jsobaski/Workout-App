@@ -34,6 +34,8 @@ interface Rule {
 const RULES: Rule[] = [
   // Muscles the model doesn't track: an explicit "no muscle credit" instead of guessing a wrong muscle.
   { pattern: /tibialis|\btibs?\b|\bshins?\b|ankle (dorsi|invert|evert)|\bneck\b/i, reason: "works a muscle this app doesn't track (no muscle credit)", muscles: [] },
+  // Wrist and forearm rotation names are forearm work, and must never reach the trunk "twist" / "rotation" rules below.
+  { pattern: /\bwrists?\b|forearm|pronation|supination/i, reason: "wrist and forearm work trains the forearms", muscles: primary("forearms") },
   {
     // Names that unambiguously mean trunk rotation work.
     pattern: /pallof|anti.?rotation|twist|wood.?chop|\bchop\b/i,

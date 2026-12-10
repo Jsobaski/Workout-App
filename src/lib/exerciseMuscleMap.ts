@@ -127,6 +127,9 @@ export const EXERCISE_MUSCLE_MAP: Record<string, ExerciseMapping> = {
   // Forearm / grip sources (credited as primary so they drive the forearm score and clock).
   // Isolation lifts with their own wrist-curl standard (see LIFT_FAMILY_STANDARDS.wristCurl); a deadlift-sized
   // benchmark put an ordinary starting wrist curl at the bottom of Needs Work.
+  // Forearm pronation/supination with one light dumbbell (or a hammer): one rep is one full rotation out and back, counted once
+  // per set. Consistency-only: no strength table, no secondary credit, the weight as logged (no doubling), no bodyweight credit.
+  "db wrist twist": { muscles: primary("forearms"), scoring: volumeOnly, bodyweightFraction: 0 },
   "wrist curl": { muscles: primary("forearms"), scoring: standard("wristCurl") },
   "reverse wrist curl": { muscles: primary("forearms"), scoring: proxy("wristCurl", 0.57) },
   "reverse curl": { muscles: [...primary("forearms"), ...secondary("biceps")], scoring: proxy("deadlift", 0.3) },
@@ -290,6 +293,14 @@ export const EXERCISE_ALIASES: Record<string, string> = {
   "cable tricep pushdown": "tricep pushdown",
   "straight bar tricep pushdown": "tricep pushdown",
   "straight-bar tricep pushdown": "tricep pushdown",
+  "wrist twist": "db wrist twist",
+  "wrist twists": "db wrist twist",
+  "db wrist twists": "db wrist twist",
+  "dumbbell wrist twist": "db wrist twist",
+  "forearm pronation supination": "db wrist twist",
+  "pronation supination": "db wrist twist",
+  "hammer wrist twist": "db wrist twist",
+  "wrist rotation": "db wrist twist",
   "wrist curls": "wrist curl",
   "wrist curls (palms up)": "wrist curl",
   "wrist curl (palms up)": "wrist curl",
