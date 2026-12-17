@@ -6,13 +6,17 @@ import { SetEntry, WorkoutEntry } from "@/lib/types";
 import { inferMuscleGroups } from "@/lib/muscleGroups";
 import {
   SplitExercise,
-  WORKOUT_SPLITS,
-  guessNextSplitDayId,
+  SplitGroupId,
+  WORKOUT_SPLIT_GROUPS,
+  nextSplitDay,
+  splitGroup,
 } from "@/lib/workoutSplits";
 import {
   findLastWorkoutEntryForExercise,
-  findMostRecentWorkoutEntry,
   getExerciseSettings,
+  getSplitGroup,
+  listAllWorkoutEntries,
+  saveSplitGroup,
 } from "@/lib/db";
 import { ResolvedExerciseConfig, resolveExerciseConfig } from "@/lib/exerciseSettings";
 import { formatShortDate } from "@/lib/date";
@@ -21,6 +25,8 @@ interface RowState {
   selected: boolean;
   sets: SetEntry[];
   bodyweight: boolean;
+  /** Carried from the last session, so a timed exercise (a plank) is logged in seconds again. */
+  timed: boolean;
 }
 
 // Restricted exercises are shown (so nothing silently disappears from the
@@ -35,12 +41,14 @@ function defaultRow(
       selected: !restricted,
       sets: lastEntry.sets.map((s) => ({ ...s })),
       bodyweight: lastEntry.bodyweight ?? exercise.bodyweight ?? false,
+      timed: lastEntry.timed ?? false,
     };
   }
   return {
     selected: !restricted,
-    sets: [{ reps: 8, weight: exercise.suggestedWeight ?? 0 }],
+    sets: [{ reps: 8, weight: 0 }],
     bodyweight: exercise.bodyweight ?? false,
+    timed: false,
   };
 }
 
@@ -51,7 +59,9 @@ export default function WorkoutSplitModal({
   onClose: () => void;
   onSave: (entry: Omit<WorkoutEntry, "id" | "dateKey">) => Promise<void>;
 }) {
-  const [dayId, setDayId] = useState(WORKOUT_SPLITS[0].id);
+  const [groupId, setGroupId] = useState<SplitGroupId | null>(null); // null until the remembered choice is read
+  const [dayId, setDayId] = useState("");
+  const [history, setHistory] = useState<WorkoutEntry[]>([]);
   const [lastEntries, setLastEntries] = useState<Record<string, WorkoutEntry | null>>({});
   const [configs, setConfigs] = useState<Record<string, ResolvedExerciseConfig | null>>({});
   const [rows, setRows] = useState<Record<string, RowState>>({});
@@ -59,22 +69,28 @@ export default function WorkoutSplitModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const day = useMemo(
-    () => WORKOUT_SPLITS.find((d) => d.id === dayId) ?? WORKOUT_SPLITS[0],
-    [dayId]
-  );
+  const group = useMemo(() => splitGroup(groupId), [groupId]);
+  const day = useMemo(() => group.days.find((d) => d.id === dayId) ?? group.days[0], [group, dayId]);
 
-  // Suggest the next day in rotation on first open, based on the most
-  // recently logged exercise across all history.
+  // Open on the remembered group (Strength until one is chosen), at the next day of its rotation.
   useEffect(() => {
     (async () => {
-      const recent = await findMostRecentWorkoutEntry();
-      setDayId(guessNextSplitDayId(recent?.exerciseName ?? null));
+      const [saved, entries] = await Promise.all([getSplitGroup(), listAllWorkoutEntries()]);
+      setHistory(entries);
+      setGroupId(saved);
+      setDayId(nextSplitDay(splitGroup(saved), entries).id);
     })();
-    // Only on mount — the user can still switch days manually afterward.
+    // Only on mount — the user can still switch group or day afterward.
   }, []);
 
+  function chooseGroup(id: SplitGroupId) {
+    setGroupId(id);
+    setDayId(nextSplitDay(splitGroup(id), history).id);
+    void saveSplitGroup(id);
+  }
+
   useEffect(() => {
+    if (groupId === null) return;
     let cancelled = false;
     (async () => {
       setLoadingDay(true);
@@ -99,7 +115,7 @@ export default function WorkoutSplitModal({
     return () => {
       cancelled = true;
     };
-  }, [day]);
+  }, [day, groupId]);
 
   function updateRow(name: string, patch: Partial<RowState>) {
     setRows((prev) => ({ ...prev, [name]: { ...prev[name], ...patch } }));
@@ -156,6 +172,7 @@ export default function WorkoutSplitModal({
           muscleGroups: inferMuscleGroups(exercise.name),
           sets: row.sets,
           bodyweight: row.bodyweight || undefined,
+          timed: row.timed || undefined,
         });
       }
       onClose();
@@ -169,8 +186,25 @@ export default function WorkoutSplitModal({
   return (
     <Modal title="Choose Today's Workout" onClose={onClose}>
       <div className="space-y-4">
+        <div role="tablist" aria-label="Split" className="grid grid-cols-2 gap-1 rounded-full bg-neutral-900 p-1">
+          {WORKOUT_SPLIT_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={g.id === group.id}
+              onClick={() => chooseGroup(g.id)}
+              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                g.id === group.id ? "bg-neutral-700 text-neutral-50" : "text-neutral-400 hover:text-neutral-200"
+              }`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-wrap gap-1.5">
-          {WORKOUT_SPLITS.map((d) => (
+          {group.days.map((d) => (
             <button
               key={d.id}
               type="button"
@@ -186,7 +220,7 @@ export default function WorkoutSplitModal({
           ))}
         </div>
 
-        {loadingDay ? (
+        {loadingDay || groupId === null ? (
           <p className="py-4 text-center text-sm text-neutral-500">Loading history…</p>
         ) : (
           <div className="space-y-3">
@@ -230,15 +264,16 @@ export default function WorkoutSplitModal({
                             Last time ({formatShortDate(lastEntry.dateKey)}):{" "}
                             {lastEntry.sets
                               .map((s) =>
-                                lastEntry.bodyweight ? `${s.reps} reps` : `${s.reps}×${s.weight}lb`
+                                lastEntry.timed
+                                  ? `${s.durationSec ?? 0}s`
+                                  : lastEntry.bodyweight
+                                    ? `${s.reps} reps`
+                                    : `${s.reps}×${s.weight}lb`
                               )
                               .join(", ")}
                           </>
                         ) : (
-                          <>
-                            Never logged
-                            {exercise.weightHint ? ` · suggested ${exercise.weightHint}` : ""}
-                          </>
+                          <>Never logged</>
                         )}
                       </div>
                     </div>
@@ -258,21 +293,33 @@ export default function WorkoutSplitModal({
                       {row.sets.map((s, i) => (
                         <div key={i} className="flex items-center gap-2">
                           <span className="w-10 text-xs text-neutral-500">Set {i + 1}</span>
-                          <input
-                            type="number"
-                            value={s.reps}
-                            onChange={(e) => updateSet(exercise.name, i, "reps", Number(e.target.value))}
-                            placeholder="Reps"
-                            className="w-full rounded-xl border border-white/10 bg-neutral-900 px-2 py-1 text-sm text-neutral-100"
-                          />
-                          {!row.bodyweight && (
+                          {row.timed ? (
                             <input
                               type="number"
-                              value={s.weight}
-                              onChange={(e) => updateSet(exercise.name, i, "weight", Number(e.target.value))}
-                              placeholder="Weight (lb)"
+                              value={s.durationSec ?? 0}
+                              onChange={(e) => updateSet(exercise.name, i, "durationSec", Number(e.target.value))}
+                              placeholder="Seconds"
                               className="w-full rounded-xl border border-white/10 bg-neutral-900 px-2 py-1 text-sm text-neutral-100"
                             />
+                          ) : (
+                            <>
+                              <input
+                                type="number"
+                                value={s.reps}
+                                onChange={(e) => updateSet(exercise.name, i, "reps", Number(e.target.value))}
+                                placeholder="Reps"
+                                className="w-full rounded-xl border border-white/10 bg-neutral-900 px-2 py-1 text-sm text-neutral-100"
+                              />
+                              {!row.bodyweight && (
+                                <input
+                                  type="number"
+                                  value={s.weight}
+                                  onChange={(e) => updateSet(exercise.name, i, "weight", Number(e.target.value))}
+                                  placeholder="Weight (lb)"
+                                  className="w-full rounded-xl border border-white/10 bg-neutral-900 px-2 py-1 text-sm text-neutral-100"
+                                />
+                              )}
+                            </>
                           )}
                           {row.sets.length > 1 && (
                             <button

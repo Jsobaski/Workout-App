@@ -14,6 +14,7 @@ import {
   resolveExerciseConfig,
 } from "@/lib/exerciseSettings";
 import { clampToLimit } from "@/lib/limits";
+import { restrictToSplitDay } from "@/lib/workoutSplits";
 
 export const runtime = "nodejs";
 
@@ -37,13 +38,15 @@ interface SuggestWorkoutBody {
   /** Muscles the user tagged as priorities. */
   priorityMuscles?: string[];
   exerciseSettings?: unknown;
+  /** When a split group is active: the day to suggest from. The suggestion is limited to these exercises. */
+  splitDay?: { id: string; label: string; exercises: string[] };
 }
 
 const SYSTEM_PROMPT = `You are a strength & conditioning coach embedded in a personal fitness tracker.
 Given the user's recent workout history (last ~5-7 days) and their own coaching context (goals, stats, targets, injury/pain notes), suggest today's workout.
 Use ONLY what the user has told you. Do not assume a sport, goal, injury, equipment or preference they have not stated.
 Rules:
-- Return 3-5 exercises for today.
+- Return 3-5 exercises for today. If a split day is given, choose ONLY from that day's exercise list, using the names exactly as written.
 - Avoid repeating muscle groups that were heavily hit in the last 1-2 days, based on the history given.
 - Prioritize progressive overload: compare to the most recent logged weight for the same or similar exercise and suggest a reasonable increase when appropriate (e.g. +5-10 lb, or hold steady with a note if the last session showed strain/notes suggesting fatigue or pain).
 - Factor in the user's stated goals. If no goals are given, choose a balanced session.
@@ -83,6 +86,8 @@ export async function POST(req: NextRequest) {
   const limits = body.limitedExercises ?? [];
   const confirm = body.needsConfirmation ?? [];
   const priority = body.priorityMuscles ?? [];
+  const splitDay =
+    body.splitDay && Array.isArray(body.splitDay.exercises) && body.splitDay.exercises.length > 0 ? body.splitDay : null;
   const settings: ExerciseSettingsData = normalizeExerciseSettings(body.exerciseSettings);
   const section = (title: string, lines: string[]) => (lines.length > 0 ? `\n\n${title}:\n${lines.join("\n")}` : "");
 
@@ -99,13 +104,19 @@ export async function POST(req: NextRequest) {
   )}${section(
     "Confirm first (suggest only with a caution)",
     confirm.map((n) => `- ${n}`)
-  )}${section("Priority muscles (optional)", priority.map((m) => `- ${m}`))}`;
+  )}${section("Priority muscles (optional)", priority.map((m) => `- ${m}`))}${section(
+    `Today's split day: ${splitDay?.label ?? ""} (suggest ONLY from these exercises)`,
+    splitDay ? splitDay.exercises.map((n) => `- ${n}`) : []
+  )}`;
 
   // Hard guarantees on top of the prompt: drop anything restricted from the
   // model's answer and clamp sets/reps to any limit, whatever it returned.
   const enforcePreferences = (suggestion: WorkoutSuggestion): WorkoutSuggestion => ({
     ...suggestion,
-    exercises: (suggestion.exercises ?? [])
+    exercises: (splitDay
+      ? restrictToSplitDay(suggestion.exercises ?? [], { id: splitDay.id, label: splitDay.label, exercises: splitDay.exercises.map((name) => ({ name })) })
+      : suggestion.exercises ?? []
+    )
       .filter(
         (ex) =>
           !isExerciseRestricted(ex.name, settings) &&
@@ -129,7 +140,9 @@ export async function POST(req: NextRequest) {
     if (!textBlock || textBlock.type !== "text") {
       throw new Error("No text response from model");
     }
-    return enforcePreferences(extractJson<WorkoutSuggestion>(textBlock.text));
+    const enforced = enforcePreferences(extractJson<WorkoutSuggestion>(textBlock.text));
+    if (splitDay && enforced.exercises.length === 0) throw new Error("No exercise from the split day"); // retried once
+    return splitDay ? { ...enforced, splitDayId: splitDay.id } : enforced;
   };
 
   try {

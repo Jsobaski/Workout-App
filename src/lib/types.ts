@@ -104,6 +104,8 @@ export interface SuggestedExercise {
 export interface WorkoutSuggestion {
   exercises: SuggestedExercise[];
   summary: string;
+  /** The split day this suggestion was limited to (so a cached one is refreshed when the next day changes). */
+  splitDayId?: string;
 }
 
 // Neutral on purpose: nothing about goals, sport, injuries or nutrition is

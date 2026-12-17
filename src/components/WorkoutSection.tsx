@@ -173,7 +173,7 @@ export default function WorkoutSection({
             onClick={onChooseSplit}
             className="rounded-full border border-emerald-700 px-3 py-1.5 text-sm font-medium text-emerald-400 hover:bg-emerald-950"
           >
-            Choose Split
+            Choose Today&apos;s Workout
           </button>
           {canSuggest && (
             <button

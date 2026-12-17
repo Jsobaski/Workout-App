@@ -14,6 +14,8 @@ import {
   normalizeExerciseSettings,
 } from "./exerciseSettings";
 import type { MigrationChoice, MigrationsRecord } from "./neutralMigration";
+import { DEFAULT_SPLIT_GROUP, SplitGroupId, isSplitGroupId } from "./workoutSplits";
+import { canonicalExerciseKey } from "./exerciseMuscleMap";
 
 interface GolfTrackerDB extends DBSchema {
   foodEntries: {
@@ -38,8 +40,14 @@ interface GolfTrackerDB extends DBSchema {
   };
   settings: {
     key: string;
-    value: CoachingContext | ExerciseSettingsRecord | MigrationsRecord;
+    value: CoachingContext | ExerciseSettingsRecord | MigrationsRecord | SplitGroupRecord;
   };
+}
+
+/** Which built-in split group the workout picker shows, remembered on this device. */
+export interface SplitGroupRecord {
+  key: "splitGroup";
+  group: SplitGroupId;
 }
 
 const DB_NAME = "golf-fitness-tracker";
@@ -218,16 +226,40 @@ export async function findMostRecentWorkoutEntry(): Promise<WorkoutEntry | null>
   return all.reduce((latest, e) => (e.timestamp > latest.timestamp ? e : latest));
 }
 
+/**
+ * The most recent session of an exercise. Names match through the library aliases, the same ones the muscle scoring uses, so a
+ * session logged as "Nautilus Leverage Chest press" is the last time for "Chest Press Machine"; names the library doesn't know
+ * match on their exact text.
+ */
 export async function findLastWorkoutEntryForExercise(
   exerciseName: string
 ): Promise<WorkoutEntry | null> {
   const target = exerciseName.trim().toLowerCase();
   if (!target) return null;
+  const targetKey = canonicalExerciseKey(exerciseName);
   const all = await listAllWorkoutEntries();
   const matches = all
-    .filter((e) => e.exerciseName.trim().toLowerCase() === target)
+    .filter((e) => {
+      const name = e.exerciseName.trim().toLowerCase();
+      if (name === target) return true;
+      return targetKey != null && canonicalExerciseKey(e.exerciseName) === targetKey;
+    })
     .sort((a, b) => b.timestamp - a.timestamp);
   return matches[0] ?? null;
+}
+
+// ---- Workout split group (which built-in split the picker shows) ----
+
+export async function getSplitGroup(): Promise<SplitGroupId> {
+  const db = await getDB();
+  const record = (await db.get("settings", "splitGroup")) as SplitGroupRecord | undefined;
+  return isSplitGroupId(record?.group) ? record!.group : DEFAULT_SPLIT_GROUP;
+}
+
+export async function saveSplitGroup(group: SplitGroupId): Promise<void> {
+  const db = await getDB();
+  const record: SplitGroupRecord = { key: "splitGroup", group };
+  await db.put("settings", record);
 }
 
 // ---- Golf activity entries ----

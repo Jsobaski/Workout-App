@@ -5,7 +5,8 @@ import Modal from "./Modal";
 import { clearSavedPin, getSavedPin } from "@/lib/appPin";
 import { CoachingContext, SuggestedExercise, WorkoutSuggestion } from "@/lib/types";
 import { dateKeysInRange, todayKey } from "@/lib/date";
-import { getExerciseSettings, listWorkoutEntriesInRange } from "@/lib/db";
+import { getExerciseSettings, getSplitGroup, listAllWorkoutEntries, listWorkoutEntriesInRange } from "@/lib/db";
+import { WorkoutSplitDay, nextSplitDay, splitGroup } from "@/lib/workoutSplits";
 import { listLimitedExercises, listNeedsConfirmation, listRestrictedExercises } from "@/lib/exerciseSettings";
 import { MUSCLE_GROUPS } from "@/lib/muscleTaxonomy";
 
@@ -32,10 +33,17 @@ export default function SuggestWorkoutModal({
   const [summary, setSummary] = useState(cached?.summary ?? "");
   const [addingName, setAddingName] = useState<string | null>(null);
 
-  async function fetchSuggestion() {
+  // The day to suggest from: the next one in the active split group's rotation (Strength until a group is chosen).
+  async function currentSplitDay(): Promise<WorkoutSplitDay> {
+    const [groupId, entries] = await Promise.all([getSplitGroup(), listAllWorkoutEntries()]);
+    return nextSplitDay(splitGroup(groupId), entries);
+  }
+
+  async function fetchSuggestion(day?: WorkoutSplitDay) {
     setLoading(true);
     setError(null);
     try {
+      const splitDay = day ?? (await currentSplitDay());
       const recentDateKeys = dateKeysInRange(todayKey(), 7);
       const recent = await listWorkoutEntriesInRange(recentDateKeys);
       const recentWorkouts = recent
@@ -65,6 +73,7 @@ export default function SuggestWorkoutModal({
           needsConfirmation: listNeedsConfirmation(exerciseSettings),
           priorityMuscles: exerciseSettings.focusMuscles.map((id) => MUSCLE_GROUPS.find((g) => g.id === id)?.label ?? id),
           exerciseSettings,
+          splitDay: { id: splitDay.id, label: splitDay.label, exercises: splitDay.exercises.map((e) => e.name) },
         }),
       });
       if (res.status === 401) {
@@ -77,6 +86,7 @@ export default function SuggestWorkoutModal({
       const suggestion: WorkoutSuggestion = {
         exercises: data.exercises || [],
         summary: data.summary || "",
+        splitDayId: splitDay.id,
       };
       setExercises(suggestion.exercises);
       setSummary(suggestion.summary);
@@ -93,9 +103,11 @@ export default function SuggestWorkoutModal({
   }
 
   useEffect(() => {
-    if (!cached) {
-      void Promise.resolve().then(() => fetchSuggestion());
-    }
+    // Fetch when there is no suggestion yet, or the one kept from earlier was for a different split day.
+    void (async () => {
+      const day = await currentSplitDay();
+      if (!cached || cached.splitDayId !== day.id) await fetchSuggestion(day);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -179,7 +191,7 @@ export default function SuggestWorkoutModal({
               Tap an exercise to add it to today&apos;s workout
             </p>
             <button
-              onClick={fetchSuggestion}
+              onClick={() => void fetchSuggestion()}
               className="text-xs text-emerald-400 hover:underline"
             >
               Get new suggestions
