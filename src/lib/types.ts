@@ -104,6 +104,10 @@ export interface SuggestedExercise {
   durationSec?: number;
   /** Logged by reps with no added weight. */
   bodyweight?: boolean;
+  /** The exact sets to log (the plan's source of truth); sets/reps/weight above summarise them. */
+  setList?: SetEntry[];
+  /** Short data-generated note, e.g. when a layoff lowered the weight. */
+  note?: string;
 }
 
 export interface WorkoutSuggestion {

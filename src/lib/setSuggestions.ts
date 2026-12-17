@@ -23,7 +23,7 @@ export const CEILING_LOOKBACK = 8;
 export const MIN_SESSIONS_FOR_CEILING = 3;
 /** Distinct logged weights needed before an increment is inferred (two or more steps). */
 export const MIN_WEIGHTS_FOR_INCREMENT = 3;
-/** Longer than this since the last session: ease back in instead of progressing. */
+/** This many days or more since the last session: ease back in instead of progressing. */
 export const LAYOFF_DAYS = 28;
 export const EASE_BACK_FACTOR = 0.9;
 /** A session this far below the one before (in estimated 1RM) is treated as an off day: repeat, don't progress. */
@@ -192,7 +192,7 @@ export function suggestNextSets(history: ExerciseHistory | null, today: string, 
 
   // Coming back after a long break: lighter, same reps.
   const daysSince = Math.max(0, daysBetween(last.dateKey, today));
-  if (daysSince > LAYOFF_DAYS) {
+  if (daysSince >= LAYOFF_DAYS) {
     if (history.metric === "e1rm") {
       const top = topWeight(last);
       const sets = copy().map((s) => {

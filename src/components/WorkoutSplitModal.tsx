@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Modal from "./Modal";
-import { SetEntry, WorkoutEntry } from "@/lib/types";
+import { SetEntry, SuggestedExercise, WorkoutEntry } from "@/lib/types";
+import { planExercise } from "@/lib/daySuggestion";
+import { todayKey } from "@/lib/date";
 import { inferMuscleGroups } from "@/lib/muscleGroups";
 import {
-  SplitExercise,
   SplitGroupId,
   WORKOUT_SPLIT_GROUPS,
   nextSplitDay,
@@ -27,28 +28,20 @@ interface RowState {
   bodyweight: boolean;
   /** Carried from the last session, so a timed exercise (a plank) is logged in seconds again. */
   timed: boolean;
+  /** Data-generated note, e.g. when a layoff lowered the weight. */
+  note?: string;
 }
 
 // Restricted exercises are shown (so nothing silently disappears from the
-// split) but are never pre-selected for logging.
-function defaultRow(
-  exercise: SplitExercise,
-  lastEntry: WorkoutEntry | null,
-  restricted: boolean
-): RowState {
-  if (lastEntry) {
-    return {
-      selected: !restricted,
-      sets: lastEntry.sets.map((s) => ({ ...s })),
-      bodyweight: lastEntry.bodyweight ?? exercise.bodyweight ?? false,
-      timed: lastEntry.timed ?? false,
-    };
-  }
+// split) but are never pre-selected for logging. Their sets still come from the
+// same plan as every other exercise, so checking one pre-fills it.
+function defaultRow(plan: SuggestedExercise & { setList: SetEntry[] }, restricted: boolean): RowState {
   return {
     selected: !restricted,
-    sets: [{ reps: 8, weight: 0 }],
-    bodyweight: exercise.bodyweight ?? false,
-    timed: false,
+    sets: plan.setList.map((s) => ({ ...s })),
+    bodyweight: plan.bodyweight ?? false,
+    timed: plan.timed ?? false,
+    note: plan.note,
   };
 }
 
@@ -94,9 +87,10 @@ export default function WorkoutSplitModal({
     let cancelled = false;
     (async () => {
       setLoadingDay(true);
-      const [entries, settings] = await Promise.all([
+      const [entries, settings, allEntries] = await Promise.all([
         Promise.all(day.exercises.map((ex) => findLastWorkoutEntryForExercise(ex.name))),
         getExerciseSettings(),
+        listAllWorkoutEntries(),
       ]);
       if (cancelled) return;
       const lastByName: Record<string, WorkoutEntry | null> = {};
@@ -105,7 +99,10 @@ export default function WorkoutSplitModal({
       day.exercises.forEach((ex, i) => {
         lastByName[ex.name] = entries[i];
         configByName[ex.name] = resolveExerciseConfig(ex.name, settings);
-        initialRows[ex.name] = defaultRow(ex, entries[i], configByName[ex.name]?.restricted ?? false);
+        initialRows[ex.name] = defaultRow(
+          planExercise({ split: ex, entries: allEntries, settings, today: todayKey() }),
+          configByName[ex.name]?.restricted ?? false
+        );
       });
       setConfigs(configByName);
       setLastEntries(lastByName);
@@ -258,6 +255,7 @@ export default function WorkoutSplitModal({
                           </span>
                         )}
                       </div>
+                      {row.note && <div className="text-xs text-amber-400">{row.note}</div>}
                       <div className="text-xs text-neutral-500">
                         {lastEntry ? (
                           <>

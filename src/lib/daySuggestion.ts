@@ -6,8 +6,10 @@ import { ExerciseSettingsData, resolveExerciseConfig } from "./exerciseSettings"
 import { buildExerciseHistory, summarizeSets } from "./exerciseHistory";
 import { fallbackStep, inferIncrement, loggedWeightsForGroup, nextLoggedWeight, suggestNextSets } from "./setSuggestions";
 import { inferMuscleGroups } from "./muscleGroups";
-import { shiftDateKey, formatShortDate } from "./date";
-import { WorkoutSplitDay } from "./workoutSplits";
+import { formatShortDate } from "./date";
+import { SplitExercise, WorkoutSplitDay } from "./workoutSplits";
+import { daysBetween } from "./muscleScoring";
+import { LAYOFF_DAYS } from "./setSuggestions";
 
 /** How far back an exercise's last session is looked up. */
 export const HISTORY_LOOKBACK_DAYS = 120;
@@ -27,6 +29,110 @@ export interface DayPlan {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const fmt = (n: number) => String(Number.isInteger(n) ? n : round2(n));
+const copySets = (sets: SetEntry[]): SetEntry[] => sets.map((s) => ({ ...s }));
+
+/**
+ * The one place that decides what to do for an exercise today. The "Choose Today's Workout" pre-fill and "Suggest Today's
+ * Workout" both use it, so they always agree. It starts from the exercise's most recent session within the lookback (found
+ * through the library aliases) and applies the app's progression rule:
+ *  - every working set reached the target: add the smallest step; otherwise the same weight (usually one more rep);
+ *  - reps never go above MAX_STRENGTH_REPS on a strength lift: a session that already reached it goes up in weight instead;
+ *  - LAYOFF_DAYS or more since the last session: weights are eased back to about 90% (rounded to the equipment's step) and
+ *    never progress upward;
+ *  - HISTORY_LOOKBACK_DAYS or more: no starting point, the weight is left blank.
+ * Restrictions are not decided here (the caller does that), so a restricted exercise still pre-fills when it is checked.
+ */
+export function planExercise(input: { split: SplitExercise; entries: WorkoutEntry[]; settings?: ExerciseSettingsData; today: string }): SuggestedExercise & { setList: SetEntry[] } {
+  const { split, entries, settings, today } = input;
+  const inWindow = entries.filter((e) => e.dateKey <= today && daysBetween(e.dateKey, today) < HISTORY_LOOKBACK_DAYS);
+  const base: Pick<SuggestedExercise, "name" | "muscleGroups"> = { name: split.name, muscleGroups: inferMuscleGroups(split.name) };
+  const history = buildExerciseHistory(inWindow, split.name);
+
+  if (!history) {
+    // Nothing in the lookback. Say exactly that (and whether it was ever logged), and leave the weight to the user.
+    const older = buildExerciseHistory(entries.filter((e) => e.dateKey <= today), split.name);
+    const lastOld = older?.sessions[older.sessions.length - 1];
+    const timedBlank = !older && LOOKS_TIMED.test(split.name);
+    const setList: SetEntry[] = Array.from({ length: BLANK_START.sets }, () =>
+      timedBlank ? { reps: 0, weight: 0, durationSec: BLANK_HOLD_SECONDS } : { reps: BLANK_START.reps, weight: 0 }
+    );
+    return {
+      ...base,
+      sets: BLANK_START.sets,
+      reps: timedBlank ? 0 : BLANK_START.reps,
+      weight: 0,
+      ...(timedBlank ? { timed: true, durationSec: BLANK_HOLD_SECONDS } : {}),
+      bodyweight: timedBlank ? undefined : split.bodyweight || undefined,
+      setList,
+      reasoning: lastOld
+        ? `Last logged ${formatShortDate(lastOld.dateKey)}, ${HISTORY_LOOKBACK_DAYS} days ago or more: pick a starting weight.`
+        : "Not logged yet: pick a starting weight and log it so it can be built on.",
+    };
+  }
+
+  const last = history.sessions[history.sessions.length - 1];
+  const daysAgo = Math.max(0, daysBetween(last.dateKey, today));
+  const layoff = daysAgo >= LAYOFF_DAYS;
+  const lastLabel = `Last time (${formatShortDate(last.dateKey)}): ${summarizeSets(last.sets, last.flags)}.`;
+
+  // Timed: seconds per set, starting from the longest set of the last session. Never reps.
+  if (history.metric === "seconds") {
+    const durationSec = Math.max(...last.sets.map((s) => s.durationSec ?? 0));
+    return {
+      ...base,
+      sets: last.sets.length,
+      reps: 0,
+      weight: 0,
+      timed: true,
+      durationSec,
+      setList: last.sets.map(() => ({ reps: 0, weight: 0, durationSec })),
+      reasoning: `${lastLabel} Same hold again.`,
+    };
+  }
+
+  const loggedWeights = loggedWeightsForGroup(entries, split.name, settings);
+  const suggestion = suggestNextSets(history, today, { settings, loggedWeights });
+  let sets = suggestion ? copySets(suggestion.sets) : copySets(last.sets);
+  let reason = suggestion ? suggestion.reason : "Repeat that session";
+  const easedBack = suggestion?.kind === "ease-back";
+  if (layoff && !easedBack) {
+    // Never progress after a layoff, whatever the last session hit.
+    sets = copySets(last.sets);
+    reason = "Repeat that session";
+  }
+
+  if (history.metric === "reps") {
+    return { ...base, sets: sets.length, reps: sets[0].reps, weight: 0, bodyweight: true, setList: sets, reasoning: `${lastLabel} ${reason}.` };
+  }
+
+  // Strength lift: reps stay at or under the cap.
+  if (sets.some((s) => s.reps > MAX_STRENGTH_REPS)) {
+    const lastTop = Math.max(...last.sets.map((s) => s.weight));
+    const lastWorking = last.sets.filter((s) => s.weight >= lastTop * 0.9);
+    const reachedCap = lastWorking.length > 0 && Math.min(...lastWorking.map((s) => s.reps)) >= MAX_STRENGTH_REPS;
+    if (reachedCap && !layoff && Math.max(...sets.map((s) => s.weight)) <= lastTop) {
+      // The last session already reached the cap on every working set: the weight goes up instead of the reps.
+      const next = nextLoggedWeight(history.sessions.flatMap((x) => x.sets.map((s) => s.weight)), lastTop) ?? round2(lastTop + (inferIncrement(loggedWeights) ?? fallbackStep(lastTop)));
+      sets = last.sets.map((s) => (s.weight >= lastTop * 0.9 ? { ...s, weight: next, reps: 8 } : { ...s }));
+      reason = `Every working set reached ${MAX_STRENGTH_REPS} reps: add ${fmt(next - lastTop)} lb and start back at 8`;
+    } else {
+      sets = sets.map((s) => (s.reps > MAX_STRENGTH_REPS ? { ...s, reps: MAX_STRENGTH_REPS } : s));
+    }
+  }
+
+  const top = Math.max(...sets.map((s) => s.weight));
+  const working = sets.filter((s) => s.weight >= top * 0.9);
+  const note = easedBack ? `Last done ${Math.max(1, Math.round(daysAgo / 7))} weeks ago: weight reduced to ease back in.` : undefined;
+  return {
+    ...base,
+    sets: sets.length,
+    reps: working[0]?.reps ?? sets[0].reps,
+    weight: top,
+    setList: sets,
+    ...(note ? { note } : {}),
+    reasoning: `${lastLabel} ${reason}.${note ? ` ${note}` : ""}`,
+  };
+}
 
 export function planSplitDay(input: {
   day: WorkoutSplitDay;
@@ -35,82 +141,14 @@ export function planSplitDay(input: {
   today: string;
 }): DayPlan {
   const { day, entries, settings, today } = input;
-  const cutoff = shiftDateKey(today, -HISTORY_LOOKBACK_DAYS);
-  const inWindow = entries.filter((e) => e.dateKey >= cutoff && e.dateKey <= today);
   const exercises: SuggestedExercise[] = [];
   const skippedRestricted: string[] = [];
-
   for (const split of day.exercises) {
-    const cfg = resolveExerciseConfig(split.name, settings);
-    if (cfg?.restricted) {
+    if (resolveExerciseConfig(split.name, settings)?.restricted) {
       skippedRestricted.push(split.name);
       continue;
     }
-    const base: Pick<SuggestedExercise, "name" | "muscleGroups"> = { name: split.name, muscleGroups: inferMuscleGroups(split.name) };
-    const history = buildExerciseHistory(inWindow, split.name);
-
-    if (!history) {
-      // Nothing in the lookback. Say exactly that (and whether it was ever logged), and leave the weight to the user.
-      const older = buildExerciseHistory(entries.filter((e) => e.dateKey <= today), split.name);
-      const lastOld = older?.sessions[older.sessions.length - 1];
-      const timedBlank = !older && LOOKS_TIMED.test(split.name);
-      exercises.push({
-        ...base,
-        ...BLANK_START,
-        weight: 0,
-        ...(timedBlank ? { reps: 0, timed: true, durationSec: BLANK_HOLD_SECONDS } : {}),
-        bodyweight: timedBlank ? undefined : split.bodyweight || undefined,
-        reasoning: lastOld
-          ? `Last logged ${formatShortDate(lastOld.dateKey)}, more than ${HISTORY_LOOKBACK_DAYS} days ago: pick a starting weight.`
-          : "Not logged yet: pick a starting weight and log it so it can be built on.",
-      });
-      continue;
-    }
-
-    const last = history.sessions[history.sessions.length - 1];
-    const lastLabel = `Last time (${formatShortDate(last.dateKey)}): ${summarizeSets(last.sets, last.flags)}.`;
-
-    // Timed: seconds per set, starting from the longest set of the last session. Never reps.
-    if (history.metric === "seconds") {
-      exercises.push({
-        ...base,
-        sets: last.sets.length,
-        reps: 0,
-        weight: 0,
-        timed: true,
-        durationSec: Math.max(...last.sets.map((s) => s.durationSec ?? 0)),
-        reasoning: `${lastLabel} Same hold again.`,
-      });
-      continue;
-    }
-
-    const loggedWeights = loggedWeightsForGroup(entries, split.name, settings);
-    const suggestion = suggestNextSets(history, today, { settings, loggedWeights });
-    // A long layoff doesn't lower the weight: the same session is repeated (the progression rule is add or repeat).
-    const sets: SetEntry[] = !suggestion || suggestion.kind === "ease-back" ? last.sets.map((s) => ({ ...s })) : suggestion.sets;
-    const reason = !suggestion || suggestion.kind === "ease-back" ? "Repeat that session." : suggestion.reason;
-
-    if (history.metric === "reps") {
-      exercises.push({ ...base, sets: sets.length, reps: sets[0].reps, weight: 0, bodyweight: true, reasoning: `${lastLabel} ${reason}.` });
-      continue;
-    }
-
-    let weight = Math.max(...sets.map((s) => s.weight));
-    let reps = sets[0].reps;
-    let why = reason;
-    if (reps > MAX_STRENGTH_REPS) {
-      // Reps stay at or under the cap: if the last session already reached it, the weight goes up instead.
-      const lastTop = Math.max(...last.sets.map((s) => s.weight));
-      if (Math.min(...last.sets.filter((s) => s.weight >= lastTop * 0.9).map((s) => s.reps)) >= MAX_STRENGTH_REPS && weight <= lastTop) {
-        const next = nextLoggedWeight(history.sessions.flatMap((x) => x.sets.map((s) => s.weight)), lastTop);
-        weight = next ?? round2(lastTop + (inferIncrement(loggedWeights) ?? fallbackStep(lastTop)));
-        why = `Every working set reached ${MAX_STRENGTH_REPS} reps: add ${fmt(weight - lastTop)} lb and start back at 8`;
-        reps = 8;
-      } else {
-        reps = MAX_STRENGTH_REPS;
-      }
-    }
-    exercises.push({ ...base, sets: sets.length, reps, weight, reasoning: `${lastLabel} ${why}.` });
+    exercises.push(planExercise({ split, entries, settings, today }));
   }
   return { exercises, skippedRestricted };
 }
@@ -136,6 +174,9 @@ export function describeSuggested(ex: SuggestedExercise): string {
 
 /** The entry a suggested exercise is logged as: a timed one in seconds, never as reps. */
 export function suggestedToEntryFields(ex: SuggestedExercise): { sets: SetEntry[]; timed?: boolean; bodyweight?: boolean } {
+  if (ex.setList && ex.setList.length > 0) {
+    return { ...(ex.timed ? { timed: true } : {}), ...(ex.bodyweight ? { bodyweight: true } : {}), sets: copySets(ex.setList) };
+  }
   const n = Math.max(1, ex.sets);
   if (ex.timed) {
     return { timed: true, sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSec: ex.durationSec ?? 0 })) };

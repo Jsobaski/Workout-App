@@ -21,7 +21,7 @@ const ex = (p: ReturnType<typeof plan>, name: string) => p.exercises.find((e) =>
 
 describe("1) history window", () => {
   it("an exercise last done 8+ days ago starts from that session (through the aliases), not from a guess", () => {
-    const p = plan("Strength 1", [entry("a", 30, "DB Bench Press", x(3, 10, 50)), entry("b", 19, "Nautilus Leverage Chest press", x(3, 10, 90))]);
+    const p = plan("Strength 1", [entry("a", 14, "DB Bench Press", x(3, 10, 50)), entry("b", 19, "Nautilus Leverage Chest press", x(3, 10, 90))]);
     const bench = ex(p, "DB Bench Press");
     expect(bench.weight).toBeGreaterThanOrEqual(50);
     expect(bench.weight).toBeLessThanOrEqual(55);
@@ -32,12 +32,13 @@ describe("1) history window", () => {
 
   it("looks back up to 120 days; older than that is said plainly and leaves the weight to the user", () => {
     const within = plan("Strength 1", [entry("a", HISTORY_LOOKBACK_DAYS - 1, "DB Bench Press", x(3, 8, 45))]);
-    expect(ex(within, "DB Bench Press").weight).toBe(45);
+    expect(ex(within, "DB Bench Press").weight).toBeGreaterThan(0); // still has a starting point (eased back: see the layoff tests)
+    expect(ex(within, "DB Bench Press").weight).toBeLessThanOrEqual(45);
     expect(ex(within, "DB Bench Press").reasoning).toContain("Last time");
     const outside = plan("Strength 1", [entry("a", HISTORY_LOOKBACK_DAYS + 5, "DB Bench Press", x(3, 8, 45))]);
     const bench = ex(outside, "DB Bench Press");
     expect(bench.weight).toBe(0);
-    expect(bench.reasoning).toContain(`more than ${HISTORY_LOOKBACK_DAYS} days ago`);
+    expect(bench.reasoning).toContain(`${HISTORY_LOOKBACK_DAYS} days ago or more`);
     expect(bench.reasoning).not.toMatch(/not logged yet/i);
     const never = ex(plan("Strength 1", []), "DB Bench Press");
     expect(never.weight).toBe(0);
@@ -67,9 +68,10 @@ describe("2) weights follow history", () => {
     }
   });
 
-  it("a long layoff repeats the same weight rather than guessing a lower one", () => {
+  it("a long layoff eases the weight back and never raises it", () => {
     const back = ex(plan("Strength 2", [entry("a", 100, "Back Squat", x(3, 8, 225))]), "Back Squat");
-    expect(back.weight).toBe(225);
+    expect(back.weight).toBeLessThan(225);
+    expect(back.weight).toBeGreaterThanOrEqual(200);
   });
 
   it("never derives a weight from bodyweight or demographics: with no history the weight is left blank", () => {
