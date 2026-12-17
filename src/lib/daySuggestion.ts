@@ -86,6 +86,7 @@ export function planExercise(input: { split: SplitExercise; entries: WorkoutEntr
       timed: true,
       durationSec,
       setList: last.sets.map(() => ({ reps: 0, weight: 0, durationSec })),
+      progression: "Same hold again",
       reasoning: `${lastLabel} Same hold again.`,
     };
   }
@@ -102,7 +103,7 @@ export function planExercise(input: { split: SplitExercise; entries: WorkoutEntr
   }
 
   if (history.metric === "reps") {
-    return { ...base, sets: sets.length, reps: sets[0].reps, weight: 0, bodyweight: true, setList: sets, reasoning: `${lastLabel} ${reason}.` };
+    return { ...base, sets: sets.length, reps: sets[0].reps, weight: 0, bodyweight: true, setList: sets, progression: reason, reasoning: `${lastLabel} ${reason}.` };
   }
 
   // Strength lift: reps stay at or under the cap.
@@ -129,6 +130,7 @@ export function planExercise(input: { split: SplitExercise; entries: WorkoutEntr
     reps: working[0]?.reps ?? sets[0].reps,
     weight: top,
     setList: sets,
+    progression: reason,
     ...(note ? { note } : {}),
     reasoning: `${lastLabel} ${reason}.${note ? ` ${note}` : ""}`,
   };
@@ -185,4 +187,15 @@ export function suggestedToEntryFields(ex: SuggestedExercise): { sets: SetEntry[
     ...(ex.bodyweight ? { bodyweight: true } : {}),
     sets: Array.from({ length: n }, () => ({ reps: ex.reps, weight: ex.bodyweight ? 0 : ex.weight })),
   };
+}
+
+/** How a set list reads in the "Try:" line: "12×121, 12×143 lb", "3 × 35 s", or "10, 10, 9 reps". */
+export function describeSetList(sets: SetEntry[], flags: { timed?: boolean; bodyweight?: boolean }): string {
+  if (sets.length === 0) return "";
+  if (flags.timed) {
+    const seconds = sets.map((s) => s.durationSec ?? 0);
+    return seconds.every((v) => v === seconds[0]) ? `${sets.length} × ${seconds[0]} s` : seconds.map((v) => `${v} s`).join(", ");
+  }
+  if (flags.bodyweight) return `${sets.map((s) => s.reps).join(", ")} reps`;
+  return `${sets.map((s) => `${s.reps}×${s.weight}`).join(", ")} lb`;
 }

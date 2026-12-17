@@ -108,6 +108,8 @@ export interface SuggestedExercise {
   setList?: SetEntry[];
   /** Short data-generated note, e.g. when a layoff lowered the weight. */
   note?: string;
+  /** Why these numbers (the progression rule that applied), without the "Last time" part; absent when there is no history. */
+  progression?: string;
 }
 
 export interface WorkoutSuggestion {

@@ -118,3 +118,14 @@ describe("the picker pre-fill and the suggestion are the same plan", () => {
     expect(prefill.reasoning).toContain("Last time");
   });
 });
+
+import { describeSetList } from "./daySuggestion";
+describe("the picker shows the same Try line as the manual flow", () => {
+  it("carries the progression reason and formats the sets like 'Try: 12×121, 12×143, 12×143 lb'", () => {
+    const p = plan("Lat Pulldown", [entry("a", 5, "Lat Pulldown", [{ reps: 12, weight: 121 }, { reps: 12, weight: 143 }, { reps: 11, weight: 143 }])]);
+    expect(describeSetList(p.setList, {})).toBe("12×121, 12×143, 12×143 lb");
+    expect(p.progression).toContain("one more rep per set");
+    expect(describeSetList([{ reps: 0, weight: 0, durationSec: 35 }, { reps: 0, weight: 0, durationSec: 35 }], { timed: true })).toBe("2 × 35 s");
+    expect(plan("Lat Pulldown", []).progression).toBeUndefined(); // nothing to build on: no Try line
+  });
+});

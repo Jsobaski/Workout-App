@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Modal from "./Modal";
 import { SetEntry, SuggestedExercise, WorkoutEntry } from "@/lib/types";
-import { planExercise } from "@/lib/daySuggestion";
+import { describeSetList, planExercise } from "@/lib/daySuggestion";
 import { todayKey } from "@/lib/date";
 import { inferMuscleGroups } from "@/lib/muscleGroups";
 import {
@@ -30,6 +30,9 @@ interface RowState {
   timed: boolean;
   /** Data-generated note, e.g. when a layoff lowered the weight. */
   note?: string;
+  /** The suggested ("Try") sets and why, the same plan as Suggest Today's Workout; absent when there is no history to build on. */
+  trySets?: SetEntry[];
+  tryWhy?: string;
 }
 
 // Restricted exercises are shown (so nothing silently disappears from the
@@ -42,6 +45,7 @@ function defaultRow(plan: SuggestedExercise & { setList: SetEntry[] }, restricte
     bodyweight: plan.bodyweight ?? false,
     timed: plan.timed ?? false,
     note: plan.note,
+    ...(plan.progression && !restricted ? { trySets: plan.setList.map((s) => ({ ...s })), tryWhy: plan.progression } : {}),
   };
 }
 
@@ -276,6 +280,32 @@ export default function WorkoutSplitModal({
                       </div>
                     </div>
                   </label>
+
+                  {row.trySets && (
+                    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-900 bg-emerald-950/30 px-2.5 py-1.5 pl-6">
+                      <div className="min-w-0 text-xs">
+                        <div className="font-medium text-emerald-300">
+                          Try: {describeSetList(row.trySets, { timed: row.timed, bodyweight: row.bodyweight })}
+                        </div>
+                        {row.tryWhy && <div className="text-neutral-400">{row.tryWhy}</div>}
+                      </div>
+                      {lastEntry && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const onTry = JSON.stringify(row.sets) === JSON.stringify(row.trySets);
+                            updateRow(exercise.name, {
+                              sets: (onTry ? lastEntry.sets : row.trySets!).map((s) => ({ ...s })),
+                              bodyweight: lastEntry.bodyweight ?? row.bodyweight,
+                            });
+                          }}
+                          className="shrink-0 text-xs text-emerald-400 hover:underline"
+                        >
+                          {JSON.stringify(row.sets) === JSON.stringify(row.trySets) ? "Use last time" : "Use this"}
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {row.selected && (
                     <div className="mt-2.5 space-y-1.5 pl-6">
