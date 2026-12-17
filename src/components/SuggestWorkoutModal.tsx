@@ -7,6 +7,7 @@ import { CoachingContext, SuggestedExercise, WorkoutSuggestion } from "@/lib/typ
 import { dateKeysInRange, todayKey } from "@/lib/date";
 import { getExerciseSettings, getSplitGroup, listAllWorkoutEntries, listWorkoutEntriesInRange } from "@/lib/db";
 import { WorkoutSplitDay, nextSplitDay, splitGroup } from "@/lib/workoutSplits";
+import { describeSuggested, planSplitDay } from "@/lib/daySuggestion";
 import { listLimitedExercises, listNeedsConfirmation, listRestrictedExercises } from "@/lib/exerciseSettings";
 import { MUSCLE_GROUPS } from "@/lib/muscleTaxonomy";
 
@@ -57,6 +58,9 @@ export default function SuggestWorkoutModal({
         }));
 
       const exerciseSettings = await getExerciseSettings();
+      // Every unrestricted exercise of the day, each starting from its last logged session (up to 120 days back, found through
+      // the aliases). The last 7 days above are only the recent-fatigue signal.
+      const { exercises: plan } = planSplitDay({ day: splitDay, entries: await listAllWorkoutEntries(), settings: exerciseSettings, today: todayKey() });
       const pin = getSavedPin();
       const res = await fetch("/api/suggest-workout", {
         method: "POST",
@@ -74,6 +78,7 @@ export default function SuggestWorkoutModal({
           priorityMuscles: exerciseSettings.focusMuscles.map((id) => MUSCLE_GROUPS.find((g) => g.id === id)?.label ?? id),
           exerciseSettings,
           splitDay: { id: splitDay.id, label: splitDay.label, exercises: splitDay.exercises.map((e) => e.name) },
+          plan,
         }),
       });
       if (res.status === 401) {
@@ -174,7 +179,7 @@ export default function SuggestWorkoutModal({
                       ? "✓ Added"
                       : adding
                         ? "Adding…"
-                        : `${ex.sets} × ${ex.reps} @ ${ex.weight}lb`}
+                        : describeSuggested(ex)}
                   </span>
                 </div>
                 {ex.reasoning && (

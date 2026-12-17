@@ -99,6 +99,11 @@ export interface SuggestedExercise {
   reasoning: string;
   muscleGroups?: string[];
   caution?: string;
+  /** A timed exercise (a plank): suggested and logged in seconds per set, never as reps. */
+  timed?: boolean;
+  durationSec?: number;
+  /** Logged by reps with no added weight. */
+  bodyweight?: boolean;
 }
 
 export interface WorkoutSuggestion {

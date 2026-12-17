@@ -10,6 +10,7 @@ import LogWorkoutModal from "@/components/LogWorkoutModal";
 import { getSavedPin } from "@/lib/appPin";
 import { useExerciseSettings } from "@/hooks/useExerciseSettings";
 import SuggestWorkoutModal from "@/components/SuggestWorkoutModal";
+import { suggestedToEntryFields } from "@/lib/daySuggestion";
 import WorkoutSplitModal from "@/components/WorkoutSplitModal";
 import LogGolfActivityModal from "@/components/LogGolfActivityModal";
 import { useDayData } from "@/hooks/useDayData";
@@ -95,10 +96,8 @@ export default function DayViewPage() {
         exercise.muscleGroups && exercise.muscleGroups.length > 0
           ? exercise.muscleGroups
           : inferMuscleGroups(exercise.name),
-      sets: Array.from({ length: Math.max(1, exercise.sets) }, () => ({
-        reps: exercise.reps,
-        weight: exercise.weight,
-      })),
+      // A timed exercise is logged in seconds, never as reps.
+      ...suggestedToEntryFields(exercise),
     });
     setAddedSuggestionNames((prev) => new Set(prev).add(exercise.name));
   }

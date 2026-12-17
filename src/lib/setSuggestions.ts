@@ -54,7 +54,7 @@ export interface SuggestionOptions {
 
 const fmt = (n: number) => String(Number.isInteger(n) ? n : Number(n.toFixed(2)));
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
-const fallbackStep = (weight: number) => (weight < 50 ? 2.5 : 5);
+export const fallbackStep = (weight: number) => (weight < 50 ? 2.5 : 5);
 
 const topWeight = (session: HistorySession) => Math.max(...session.sets.map((s) => s.weight));
 /** Sets near the top weight; lighter warm-ups are left out. With no weight at all, every set counts. */
