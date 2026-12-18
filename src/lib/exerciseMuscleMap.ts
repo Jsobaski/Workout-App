@@ -132,7 +132,9 @@ export const EXERCISE_MUSCLE_MAP: Record<string, ExerciseMapping> = {
   "db wrist twist": { muscles: primary("forearms"), scoring: volumeOnly, bodyweightFraction: 0 },
   "wrist curl": { muscles: primary("forearms"), scoring: standard("wristCurl") },
   "reverse wrist curl": { muscles: primary("forearms"), scoring: proxy("wristCurl", 0.57) },
-  "reverse curl": { muscles: [...primary("forearms"), ...secondary("biceps")], scoring: proxy("deadlift", 0.3) },
+  // Overhand-grip curl (EZ bar, barbell or cable stack): the forearms do the work. Consistency-only (no strength table), biceps
+  // only minor credit, the weight as logged (the stack weight on a cable), and no bodyweight credit.
+  "reverse curl": { muscles: [...primary("forearms"), ...minor("biceps")], scoring: volumeOnly, bodyweightFraction: 0 },
   "dead hang": { muscles: [...primary("forearms"), ...secondary("lats")], scoring: volumeOnly, bodyweightFraction: 0 },
   "plate pinch": { muscles: primary("forearms"), scoring: volumeOnly, bodyweightFraction: 0 },
 
@@ -293,6 +295,13 @@ export const EXERCISE_ALIASES: Record<string, string> = {
   "cable tricep pushdown": "tricep pushdown",
   "straight bar tricep pushdown": "tricep pushdown",
   "straight-bar tricep pushdown": "tricep pushdown",
+  "reverse curls": "reverse curl",
+  "ez bar reverse curl": "reverse curl",
+  "cable reverse curl": "reverse curl",
+  "cable ez bar reverse curl": "reverse curl",
+  "cable ez curl bar reverse curl": "reverse curl",
+  "reverse grip curl": "reverse curl",
+  "overhand curl": "reverse curl",
   "wrist twist": "db wrist twist",
   "wrist twists": "db wrist twist",
   "db wrist twists": "db wrist twist",

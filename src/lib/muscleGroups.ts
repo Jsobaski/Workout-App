@@ -7,7 +7,9 @@ const RULES: { pattern: RegExp; groups: string[] }[] = [
   { pattern: /bench|chest press|push.?up|fly|incline|pec deck|decline/i, groups: ["Chest", "Triceps"] },
   { pattern: /row|pulldown|pull.?up|chin.?up|\blats?\b|shrug|pullover/i, groups: ["Back", "Biceps"] },
   { pattern: /shoulder press|overhead press|ohp|lateral raise|front raise|arnold|upright row|delt|face pull|reverse fly/i, groups: ["Shoulders"] },
-  { pattern: /(?<!leg )(?<!nordic )curl/i, groups: ["Biceps"] },
+  // Reverse / overhand-grip curls work the forearms, not the biceps.
+  { pattern: /(reverse|overhand)[\s-]*(grip[\s-]*)?curl|reverse ez/i, groups: ["Forearms"] },
+  { pattern: /(?<!leg )(?<!nordic )(?<!reverse )(?<!reverse grip )(?<!reverse-grip )(?<!overhand )(?<!overhand grip )curl(?! bar)/i, groups: ["Biceps"] },
   { pattern: /tricep|dip|skull.?crusher|pushdown|(?<!glute )kickback|close.?grip/i, groups: ["Triceps"] },
   { pattern: /pallof|anti.?rotation|core|plank|dead.?bug|ab |knee raise|captain.?s chair|leg raise|crunch|sit.?up|rollout|bird dog/i, groups: ["Core"] },
   { pattern: /rotation|russian twist|cable chop|wood.?chop/i, groups: ["Rotational Core"] },

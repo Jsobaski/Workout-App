@@ -45,6 +45,7 @@ export const WORKOUT_SPLIT_GROUPS: WorkoutSplitGroup[] = [
           ex("Half-Kneeling Pallof Press"),
           ex("Standing Cable Woodchopper (Low-to-High)"),
           ex("Single Arm Biceps Curl Machine"),
+          ex("Reverse Curl"),
           ex("Wrist Curl"),
           ex("Side Plank"),
           ex("Captain's Chair Knee Raises", true),
@@ -105,7 +106,7 @@ export const WORKOUT_SPLIT_GROUPS: WorkoutSplitGroup[] = [
       {
         id: "strength3",
         label: "Strength 3 — Pull",
-        exercises: [ex("Lat Pulldown"), ex("Cable Row"), ex("Rear Delt Machine"), ex("Cable Face Pulls"), ex("DB Bicep Curl"), ex("Hammer Curl")],
+        exercises: [ex("Lat Pulldown"), ex("Cable Row"), ex("Rear Delt Machine"), ex("Cable Face Pulls"), ex("DB Bicep Curl"), ex("Hammer Curl"), ex("Reverse Curl")],
       },
       {
         id: "strength4",

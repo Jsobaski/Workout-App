@@ -59,7 +59,6 @@ const REFERENCE: Record<string, { category: Category; ratios: Profile }> = {
   "wrist curl": { category: "isolation", ratios: [0.12, 0.34, 0.6] },
   // Extensors are ~0.57x the flexors (isokinetic study; Strength Level dumbbell reverse vs. normal wrist curl).
   "reverse wrist curl": { category: "isolation", ratios: [0.07, 0.19, 0.34] },
-  "reverse curl": { category: "isolation", ratios: [0.2, 0.4, 0.65] },
   "calf raise": { category: "isolation", ratios: [0.8, 1.5, 2.2] },
   "seated calf raise": { category: "isolation", ratios: [0.6, 1.1, 1.7] },
   "dumbbell fly": { category: "isolation", ratios: [0.1, 0.2, 0.35] },

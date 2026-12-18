@@ -8,7 +8,7 @@ import { freshDatabase, workout } from "./dbTestHelper";
 import { MuscleGroupId } from "./muscleTaxonomy";
 
 const GOLF = {
-  "Speed 1 — Pull + Rotation": ["Lat Pulldown", "Cable Row", "Rear Delt Machine", "Cable Face Pulls", "Half-Kneeling Pallof Press", "Standing Cable Woodchopper (Low-to-High)", "Single Arm Biceps Curl Machine", "Wrist Curl", "Side Plank", "Captain's Chair Knee Raises"],
+  "Speed 1 — Pull + Rotation": ["Lat Pulldown", "Cable Row", "Rear Delt Machine", "Cable Face Pulls", "Half-Kneeling Pallof Press", "Standing Cable Woodchopper (Low-to-High)", "Single Arm Biceps Curl Machine", "Reverse Curl", "Wrist Curl", "Side Plank", "Captain's Chair Knee Raises"],
   "Speed 2 — Lower A (Hinge/Squat)": ["Trap Bar Deadlift", "Goblet Squat", "Lying Leg Curl", "Back Extension", "Side Plank"],
   "Speed 3 — Push": ["Incline Chest Press Machine", "Chest Press Machine", "Lateral Raise Machine", "Tricep Extension Machine", "Wrist Curl", "Captain's Chair Knee Raises"],
   "Speed 4 — Lower B (Power/Rotation)": ["Leg Press", "Glute Press Machine", "Hip Abduction Machine", "Hip Adduction Machine", "Standing Cable Woodchopper (Low-to-High)", "Landmine Rotational Press"],
@@ -16,7 +16,7 @@ const GOLF = {
 const STRENGTH = {
   "Strength 1 — Push": ["DB Bench Press", "Incline DB Press", "DB Shoulder Press", "Lateral Raise Machine", "Tricep Pushdown", "DB Overhead Tricep Extension"],
   "Strength 2 — Legs A (quad focus)": ["Back Squat", "Leg Press", "Leg Extension", "Standing Calf Raise", "Captain's Chair Knee Raises"],
-  "Strength 3 — Pull": ["Lat Pulldown", "Cable Row", "Rear Delt Machine", "Cable Face Pulls", "DB Bicep Curl", "Hammer Curl"],
+  "Strength 3 — Pull": ["Lat Pulldown", "Cable Row", "Rear Delt Machine", "Cable Face Pulls", "DB Bicep Curl", "Hammer Curl", "Reverse Curl"],
   "Strength 4 — Legs B (hinge focus)": ["Trap Bar Deadlift", "DB Romanian Deadlift", "Lying Leg Curl", "DB Bulgarian Split Squat", "Back Extension", "Standing Calf Raise"],
 };
 const asRecord = (id: string) => Object.fromEntries(splitGroup(id).days.map((d) => [d.label, d.exercises.map((e) => e.name)]));
